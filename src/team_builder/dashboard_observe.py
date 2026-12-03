@@ -522,7 +522,9 @@ class Observer:
                 if identifier == "coa"
                 else self.config.get("coa_pubkey")
             )
-            out["model"] = out["model"] or self.config.get("model")
+            from .runtime import model_of
+
+            out["model"] = model_of(self.config, item)
             cache_key = (out["owner"], out["pubkey"])
             cached = self.registrations.get(cache_key)
             try:

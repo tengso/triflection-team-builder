@@ -41,8 +41,17 @@ HARNESSES = {
         "state": ".team-builder",
         "acp": ["devin", "acp"],
     },
+    "auggie": {
+        "python": "/opt/team-builder/.venv/bin/python",
+        "worker": "/opt/team-builder/.venv/bin/team-builder-worker",
+        "home": "/home/agent",
+        "state": ".team-builder",
+        "acp": ["auggie", "--acp"],
+    },
 }
 
+
+AUGGIE_DEFAULT_MODEL = "claude-opus-5-5"
 
 DEPLOYMENT_SKILL = "team-deployments"
 RUNBOOK_SKILL = "team-release-runbook"
@@ -56,6 +65,12 @@ def release_agent(agent):
 
 def harness_of(agent):
     return agent.get("harness", "hermes")
+
+
+def model_of(config, agent):
+    if harness_of(agent) == "auggie":
+        return agent.get("model") or AUGGIE_DEFAULT_MODEL
+    return agent.get("model") or config.get("model")
 
 
 def python_for(agent):
@@ -140,7 +155,7 @@ def render(config, secrets, agent):
         "harness": harness,
         "agent_id": agent["id"],
         "agent_name": agent["name"],
-        "model": agent.get("model") or config["model"],
+        "model": model_of(config, agent),
         "provider": config["provider"],
         "base_url": config.get("base_url"),
         "key_env": key_env,
@@ -157,13 +172,19 @@ def render(config, secrets, agent):
         "BUZZ_ACP_RESPOND_TO": "anyone",
         "BUZZ_ACP_PERMISSION_MODE": "bypass-permissions",
         "BUZZ_ACP_SESSION_POLICY": "channel",
-        **({key_env: secrets["provider_key"]} if harness != "devin" else {}),
+        **(
+            {key_env: secrets["provider_key"]}
+            if harness not in ("devin", "auggie")
+            else {}
+        ),
     }
     if harness == "codex":
         env["CODEX_API_KEY"] = secrets["provider_key"]
         env["DEFAULT_AUTH_REQUEST"] = '{"methodId": "api-key"}'
         env["NO_BROWSER"] = "1"
         env["INITIAL_AGENT_MODE"] = "agent-full-access"
+    if harness == "auggie":
+        env["AUGMENT_DISABLE_AUTO_UPDATE"] = "1"
     if harness == "hermes":
         env["HERMES_ACP_SKIP_CONFIGURED_MCP"] = "0"
     if coa:
@@ -465,11 +486,14 @@ def _write_agent_files(root, config, secrets, agent):
         "revision.json",
         "harness.json",
     ]
-    if harness == "devin":
+    if harness in ("devin", "auggie"):
         credential = json.loads(
             (root / "credentials" / (agent["harness_credential"] + ".json")).read_text()
         )
-        env["WINDSURF_API_KEY"] = credential["api_key"]
+        if harness == "devin":
+            env["WINDSURF_API_KEY"] = credential["api_key"]
+        else:
+            env["AUGMENT_SESSION_AUTH"] = credential["api_key"]
     if agent["id"] == "coa" or release_agent(agent):
         rules = _coa_rules(config) if agent["id"] == "coa" else _release_rules(config)
         private_write(managed / "rules.toml", rules.encode())

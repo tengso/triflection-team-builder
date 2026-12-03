@@ -52,7 +52,7 @@ def main():
     run("docker", "run", "--rm", "--entrypoint", "buzz-acp", hermes, "--help")
     harness_images = {
         name: os.environ.get(name.upper() + "_IMAGE")
-        for name in ("pi", "codex", "devin")
+        for name in ("pi", "codex", "devin", "auggie")
     }
     for name, image in harness_images.items():
         if not image:
@@ -84,7 +84,12 @@ def main():
             "import team_builder.worker, team_builder.harness_config",
         )
         run("docker", "run", "--rm", "--entrypoint", "buzz-acp", image, "--help")
-        adapter = {"pi": "pi-acp", "codex": "codex-acp", "devin": "devin"}[name]
+        adapter = {
+            "pi": "pi-acp",
+            "codex": "codex-acp",
+            "devin": "devin",
+            "auggie": "auggie",
+        }[name]
         run("docker", "run", "--rm", "--entrypoint", adapter, image, "--version")
     with tempfile.TemporaryDirectory(prefix="team-builder-images-") as temp:
         directory = Path(temp)
@@ -213,6 +218,7 @@ def main():
                             for name in (
                                 "HARNESS_EXPECT_FAILURE",
                                 "TEAM_BUILDER_DEVIN_CREDENTIAL",
+                                "TEAM_BUILDER_AUGGIE_CREDENTIAL",
                                 "APPLICATION_IMAGE",
                             )
                             if os.environ.get(name)

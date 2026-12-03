@@ -28,5 +28,9 @@
     "version": "3000.10.21",
     "url": "https://static.devin.ai/cli/3000.10.21/devin-3000.10.21-x86_64-unknown-linux.tar.gz",
     "sha256": "7cac6f5739ba3a3e5542f3b7fa07ed902d6dfb96ca22e4c63ae84c03bb7db47c"
+  },
+  "auggie": {
+    "version": "1.2.3",
+    "package": "@augmentcode/auggie"
   }
 }

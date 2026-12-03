@@ -60,7 +60,7 @@ docker build -f packaging/Dockerfile.hermes \
 docker build -f packaging/Dockerfile.harness \
   --build-arg HARNESS=pi --build-arg BUZZ_IMAGE=team-builder-buzz:local \
   -t team-builder-pi:local .image-build/harness
-# Repeat with HARNESS=codex / HARNESS=devin for those runtimes.
+# Repeat with HARNESS=codex / HARNESS=devin / HARNESS=auggie for those runtimes.
 BUZZ_IMAGE=team-builder-buzz:local HERMES_IMAGE=team-builder-hermes:local \
   PI_IMAGE=team-builder-pi:local \
   python tests/integration/bootstrap_images.py
@@ -89,8 +89,67 @@ provide the `hermes-acp` adapter; the pi and codex images install the pinned npm
 adapters `pi-acp@0.0.33` and `@agentclientprotocol/codex-acp@1.12.0` (the codex
 adapter carries the `@openai/codex` runtime, whose resolved version is recorded
 in `/usr/share/team-builder/codex-runtime.txt`); the devin image uses
-`devin acp`. COA's unmentioned owner-office messages come from a `rules.toml`
+`devin acp`. The auggie image installs the pinned `@augmentcode/auggie` from npm
+and runs `auggie --acp`. The Auggie CLI license prohibits redistribution, so the
+auggie image is built locally only and must not be pushed to a public registry;
+install it with `team-builder upgrade --harness auggie --image team-builder-auggie:local`. COA's unmentioned owner-office messages come from a `rules.toml`
 subscription rendered into its bundle, not a source patch.
+
+## Auggie setup
+
+No published image supports auggie: v0.8.18 runtime images do not know the
+harness, and the Auggie CLI license forbids redistributing an auggie image. Build
+both the Team Builder runtime and the auggie harness image locally from this
+checkout, and never push either to a public registry. The published Buzz image
+can serve as `BUZZ_IMAGE`, so no local Rust build is needed:
+
+```sh
+python packaging/prepare_images.py
+BUZZ=ghcr.io/tengso/triflection-team-builder/buzz@sha256:0fe89a77237791717e73f330365a00cd4b057b88ffb3b37765c1bf84102f9f3c
+REV=$(git rev-parse HEAD)
+docker build -f packaging/Dockerfile.hermes \
+  --build-arg BUZZ_IMAGE=$BUZZ --build-arg SOURCE_REVISION=$REV \
+  -t team-builder-hermes:local .image-build/hermes
+docker build -f packaging/Dockerfile.harness \
+  --build-arg HARNESS=auggie --build-arg BUZZ_IMAGE=$BUZZ --build-arg SOURCE_REVISION=$REV \
+  -t team-builder-auggie:local .image-build/harness
+```
+
+`BUZZ` is the `buzz` entry in `src/team_builder/resources/images.json`. Install
+the runtime, then the harness image:
+
+```sh
+team-builder upgrade --runtime-image team-builder-hermes:local
+team-builder upgrade --harness auggie --image team-builder-auggie:local
+```
+
+Add `--manager-only` to the first command to update only the manager and keep
+existing worker containers. Rebuild and repeat both steps after changing the
+Team Builder source; running auggie agents pick up a new harness image on
+restart.
+
+auggie agents sign in with an Augment session, not the shared provider key. On a
+machine with a browser:
+
+```sh
+auggie auth login
+auggie token print > augment-session.json
+```
+
+Copy the file to the installation host, store it, and delete the copy:
+
+```sh
+team-builder credential augment-account --key-file augment-session.json
+rm augment-session.json
+```
+
+Then ask COA for an auggie agent with `harness_credential augment-account`. The
+session reaches the agent as `AUGMENT_SESSION_AUTH` and never appears in chat or
+the dashboard. Agent models are Augment model IDs from `auggie model list --json`
+(for example `claude-opus-5-5`, the default when no model is set). When the
+session expires the agent's turns fail authentication; store a fresh session
+under a new credential name, because existing credential IDs cannot be
+overwritten.
 
 ## MinIO dependency mirrors
 

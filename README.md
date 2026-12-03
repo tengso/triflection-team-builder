@@ -49,10 +49,10 @@ credential is stored privately and shared with each agent runtime.
 To use your own images, pass `--buzz-image` and `--runtime-image`. For an unbundled
 Hermes base with the ACP adapter and `buzz` CLI, use `--hermes-image`
 instead; this explicitly enables the local compatibility build. Harness images
-for `pi`, `codex`, and `devin` agents can be recorded at init time with
-`--pi-image`, `--codex-image`, and `--devin-image` (references are stored
-without pulling); add `--pull-harnesses pi,codex,devin` to pull and verify them
-up front. Existing
+for `pi`, `codex`, `devin`, and `auggie` agents can be recorded at init time with
+`--pi-image`, `--codex-image`, `--devin-image`, and `--auggie-image` (references
+are stored without pulling); add `--pull-harnesses pi,codex,devin` to pull and
+verify them up front. Existing
 installations keep their saved images when resumed. Image source pins, publishing,
 and release validation are documented in [packaging/README.md](packaging/README.md).
 
@@ -239,7 +239,7 @@ Inspect Buzz before authorizing another invite ID.
 Every agent — COA included — runs upstream `buzz-acp` as its Buzz gateway,
 driving an ACP agent inside the same isolated worker container: `hermes-acp` for
 Hermes, `pi-acp` for `pi`, `codex-acp` for `codex` (the adapter ships the Codex
-runtime), and `devin acp` for `devin`. The gateway dispatches a turn on @mention
+runtime), `devin acp` for `devin`, and `auggie --acp` for `auggie`. The gateway dispatches a turn on @mention
 (a `p` tag), keeps one session per channel, and runs tool calls under ACP
 `bypass-permissions` — the container is the isolation boundary, and there is no
 per-command approval prompt. Agents post their own replies with
@@ -249,7 +249,11 @@ office without a mention (a buzz-acp rules file).
 Ordinary worker agents can run on a harness other than Hermes: `pi`
 (`ghcr.io/tengso/triflection-team-builder/pi`), `codex`
 (`ghcr.io/tengso/triflection-team-builder/codex`, the OpenAI Codex CLI), or
-`devin` (`ghcr.io/tengso/triflection-team-builder/devin`, the Devin CLI). COA
+`devin` (`ghcr.io/tengso/triflection-team-builder/devin`, the Devin CLI), or
+`auggie` (the Augment Auggie CLI). The Auggie CLI is proprietary and its license
+forbids redistribution, so no auggie image is published: build it locally with
+`HARNESS=auggie` (see [Auggie setup](packaging/README.md#auggie-setup)) and install it
+with `team-builder upgrade --harness auggie --image team-builder-auggie:local`. COA
 itself always runs on Hermes, and an agent's harness cannot be changed after
 creation — archive the agent and create a new one.
 
@@ -261,19 +265,29 @@ not only chat completions); devin agents use a Devin account and
 honour only the model name. For devin, first store the account key on the host
 with `team-builder credential devin-account`, then ask COA for a devin agent
 with `harness_credential devin-account` — the key value never reaches chat or
-the dashboard.
+the dashboard. auggie agents authenticate with an Augment session instead of the
+shared provider: run `auggie auth login` and `auggie token print` on a machine
+with a browser, store the printed session JSON with
+`team-builder credential augment-account --key-file FILE`, and ask COA for an
+auggie agent with `harness_credential augment-account`. The session reaches the
+agent as `AUGMENT_SESSION_AUTH`; a model, if set, must be an Augment model name
+(`auggie model list`), otherwise `claude-opus-5-5` is used. An expired session is
+replaced by storing it under a new credential name.
 
-Harness images are pulled lazily by the manager on first use, or explicitly with
-`team-builder init --pull-harnesses pi,codex,devin` (or the `--pi-image`,
-`--codex-image`, `--devin-image` flags) and
-`team-builder upgrade --harness NAME --image REF`.
+Published harness images are pulled lazily by the manager on first use, or
+explicitly with `team-builder init --pull-harnesses pi,codex,devin` (or the
+`--pi-image`, `--codex-image`, `--devin-image` flags) and
+`team-builder upgrade --harness NAME --image REF`. auggie has no published
+image to pull; build and install it locally (see
+[Auggie setup](packaging/README.md#auggie-setup)).
 
 Provider mapping differs per harness: Hermes reads `config.yaml` providers, pi
 reads `models.json` (OpenRouter or a custom OpenAI-compatible chat-completions
 URL — no direct OpenAI, no MCP; deployment access is delivered as a bundled
 CLI and managed skill, see [docs/deployments.md](docs/deployments.md)), codex reads `config.toml` and speaks the
 Responses wire API (a custom base URL must serve `/responses`, not only chat
-completions), and devin honours only the model name. Mission Control shows a
+completions), devin honours only the model name, and auggie reads
+`~/.augment/settings.json` (Augment model name and MCP servers). Mission Control shows a
 Harness column and the same gateway/Buzz health for every harness, sourced from
 the worker-maintained `gateway_state.json` (connected/reconnecting) with turn
 start and delivery records as activity.
@@ -311,7 +325,7 @@ channels, and infrastructure volumes. It saves the previous Compose/config files
 to resume with saved image pins. An interrupted upgrade can be retried with the same
 image. If readiness fails, inspect manager logs before retrying.
 `upgrade --harness NAME --image REF` instead installs a harness image (`pi`,
-`codex`, or `devin`) for agents on that runtime; it records the resolved image
+`codex`, `devin`, or `auggie`) for agents on that runtime; it records the resolved image
 in `config.json` and restarts the manager so running agents pick it up.
 
 `upgrade` does not replace the Buzz relay image or change community addresses.

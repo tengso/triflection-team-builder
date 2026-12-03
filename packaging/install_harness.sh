@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install one pinned harness ACP adapter (pi, codex, devin) inside the image.
+# Install one pinned harness ACP adapter (pi, codex, devin, auggie) inside the image.
 set -eu
 
 harness="$1"
@@ -50,6 +50,12 @@ devin)
     install -m 0755 /tmp/devin-cli/bin/devin /usr/local/bin/devin
     rm -rf /tmp/devin.tar.gz /tmp/devin-cli
     devin --version
+    ;;
+auggie)
+    install_node
+    npm install -g "@augmentcode/auggie@$(field auggie version)"
+    npm cache clean --force
+    auggie --version
     ;;
 *)
     echo "Unknown harness: $harness" >&2
