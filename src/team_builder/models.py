@@ -16,7 +16,8 @@ from .repositories import github_url
 
 Slug = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,47}$")]
 Name = Annotated[str, Field(min_length=1, max_length=120)]
-Harness = Literal["hermes", "pi", "codex", "devin"]
+Harness = Literal["hermes", "pi", "codex", "devin", "auggie"]
+CREDENTIAL_HARNESSES = ("devin", "auggie")
 
 
 class Operation(BaseModel):
@@ -33,15 +34,17 @@ class CreateAgent(Operation):
     github_credential: Slug | None = None
     harness: Harness = Field(
         default="hermes",
-        description="Agent runtime: hermes (default, full Buzz features), pi, codex, or devin. devin requires harness_credential naming a stored Devin account key.",
+        description="Agent runtime: hermes (default, full Buzz features), pi, codex, devin, or auggie. devin requires harness_credential naming a stored Devin account key; auggie requires harness_credential naming a stored Augment session JSON.",
     )
     harness_credential: Slug | None = None
 
     @model_validator(mode="after")
     def check_harness_credential(self):
-        if (self.harness == "devin") != (self.harness_credential is not None):
+        if (self.harness in CREDENTIAL_HARNESSES) != (
+            self.harness_credential is not None
+        ):
             raise ValueError(
-                "harness_credential is required for devin and not accepted for other harnesses"
+                "harness_credential is required for devin and auggie and not accepted for other harnesses"
             )
         return self
 

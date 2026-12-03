@@ -91,7 +91,7 @@ def upgrade(
             config["runtime_image"] = runtime
             config.pop("manager_image", None)
             config["images"]["hermes"] = runtime
-            for name in ("pi", "codex", "devin"):
+            for name in ("pi", "codex", "devin", "auggie"):
                 # Harness images are resolved lazily on first agent start.
                 if not config["images"].get(name) and PUBLISHED_IMAGES.get(name):
                     config["images"][name] = PUBLISHED_IMAGES[name]

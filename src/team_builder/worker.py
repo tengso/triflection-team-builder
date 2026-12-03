@@ -268,7 +268,7 @@ def gateway():
     elif relay.startswith("https://"):
         env["BUZZ_RELAY_URL"] = "wss://" + relay[len("https://") :]
     # buzz-acp's --agent-args default is "acp"; always pass it explicitly.
-    argv += ["--agent-args", ",".join(acp[1:])]
+    argv.append("--agent-args=" + ",".join(acp[1:]))
     if (managed / "rules.toml").exists():
         argv += ["--subscribe", "config", "--config", "/run/team/rules.toml"]
     sys.exit(Gateway().run(argv, env))

@@ -167,6 +167,48 @@ def test_devin_prepare(tmp_path):
     assert (home / ".config/devin/skills/team-managed-s1/SKILL.md").exists()
 
 
+def test_auggie_prepare(tmp_path):
+    m = managed(
+        tmp_path,
+        harness="auggie",
+        mcp={
+            "svc": {"command": "/bin/x", "args": [], "env": {"K": "v"}},
+            "web": {"url": "https://mcp.local/mcp", "headers": {"A": "b"}},
+        },
+        skills={"s1": "---\nname: team-managed-s1\n---\nSkill"},
+    )
+    env = environment(tmp_path)
+    state = tmp_path / "state"
+    private_write(state / "SOUL.md", (m / "SOUL.md").read_bytes())
+    harness_config.prepare(m, env, state)
+    home = tmp_path / "home"
+    assert (home / ".augment/rules/team-builder.md").read_text() == "You are Agent."
+    settings = json.loads((home / ".augment/settings.json").read_text())
+    assert settings["defaultModel"] == "m1"
+    assert settings["mcpServers"]["svc"] == {
+        "command": "/bin/x",
+        "args": [],
+        "env": {"K": "v"},
+    }
+    assert settings["mcpServers"]["web"] == {
+        "type": "http",
+        "url": "https://mcp.local/mcp",
+        "headers": {"A": "b"},
+    }
+    assert (home / ".augment/skills/team-managed-s1/SKILL.md").exists()
+
+
+def test_auggie_without_model_keeps_cli_default(tmp_path):
+    m = managed(tmp_path, harness="auggie")
+    config = json.loads((m / "harness.json").read_text())
+    private_write(m / "harness.json", {**config, "model": None})
+    env = environment(tmp_path)
+    state = tmp_path / "state"
+    private_write(state / "SOUL.md", (m / "SOUL.md").read_bytes())
+    harness_config.prepare(m, env, state)
+    assert json.loads((tmp_path / "home/.augment/settings.json").read_text()) == {}
+
+
 def test_unknown_harness_rejected(tmp_path):
     m = managed(tmp_path)
     private_write(m / "harness.json", {"harness": "bogus"})

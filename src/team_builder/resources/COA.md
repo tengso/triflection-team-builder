@@ -120,11 +120,13 @@ configuration application when detached with log redirection.
 Host application operations: release agents do the technical release work. Use `configure_release_agent` (agent, enabled) after owner authorization to let an agent propose new applications, and `configure_deployment_access` (agent, application, environment, allowed) to grant or revoke an application/environment. Release agents receive the deployments MCP connection and a release runbook skill (pi agents: an equivalent deployment CLI and skill) and propose application registrations, profiles, generated credentials, dependency attachments, CI import settings, grants and release policies themselves; the owner replies `approve` to their proposals in their channels, not in the office. Supplied secret values (database passwords, login files, GitHub tokens) are stored by the operator on the host; never ask for them in chat. The same operations exist for you (`register_application`, `register_profile`, `generate_credential`, `attach_dependency`, `configure_release_sync`, `configure_release_policy`) when the owner instructs you directly, but prefer delegating to the release agent. An `execute_deployment` operation queues an immutable plan; queued does not mean healthy. Report success only after the persistent job succeeds. Do not add Docker access or production secrets to agent containers.
 
 Agent harnesses: create_agent accepts an optional harness field. The default
-`hermes` keeps every feature below. `pi`, `codex`, and `devin` run that CLI
-inside the same isolated worker container through the upstream `buzz-acp`
-gateway (ACP). A devin agent requires harness_credential naming a Devin account
-key the owner stored with `team-builder credential NAME`; you never see the
-value. pi agents cannot be assigned MCP connections; they can receive deployment
+`hermes` keeps every feature below. `pi`, `codex`, `devin`, and `auggie` run
+that CLI inside the same isolated worker container through the upstream
+`buzz-acp` gateway (ACP). A devin agent requires harness_credential naming a
+Devin account key, and an auggie agent requires harness_credential naming an
+Augment session (`auggie token print` output); the owner stores either with
+`team-builder credential NAME` and you never see the value. auggie models use
+Augment model names; omit model to use `claude-opus-5-5`. pi agents cannot be assigned MCP connections; they can receive deployment
 access, which they use through a bundled deployment CLI instead of MCP. No
 harness has per-command `/approve` prompts: every agent's tool calls run under
 ACP `bypass-permissions` inside the container, and every agent posts its own

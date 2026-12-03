@@ -252,6 +252,41 @@ def test_devin_agent_uses_stored_credential(manager, monkeypatch):
     assert "devin-key-123" not in json.dumps(shown)
 
 
+def test_auggie_agent_uses_stored_session(manager, monkeypatch):
+    from team_builder.credentials import store_credential
+
+    real_launch(manager, monkeypatch)
+    manager.config["images"] = {"auggie": "auggie-image"}
+    session = '{"accessToken": "aug-token-123", "tenantURL": "https://t.local/"}'
+    store_credential(manager.root, "augment-acct", session)
+    ops = [
+        {"action": "create_channel", "id": "dev", "name": "Development"},
+        {
+            "action": "create_agent",
+            "id": "aug",
+            "name": "Aug",
+            "instructions": "Work",
+            "channels": ["dev"],
+            "harness": "auggie",
+            "harness_credential": "augment-acct",
+        },
+    ]
+    assert manager.execute(message(manager, "auggie-1"), ops)["state"] == "complete"
+    managed = manager.root / "agents/aug/managed"
+    env = json.loads((managed / "env.json").read_text())
+    assert env["AUGMENT_SESSION_AUTH"] == session
+    assert "OPENROUTER_API_KEY" not in env and "OPENAI_API_KEY" not in env
+    assert "WINDSURF_API_KEY" not in env
+    assert json.loads((managed / "harness.json").read_text())["model"] == (
+        "claude-opus-5-5"
+    )
+    from team_builder.agent_config import inspect_config
+
+    shown = inspect_config(manager, "aug")["settings"]
+    assert shown["model"] == "claude-opus-5-5"
+    assert "aug-token-123" not in json.dumps(manager.inspect())
+
+
 def test_coa_and_pi_restrictions(manager, monkeypatch):
     real_launch(manager, monkeypatch)
     manager.config["images"] = {"pi": "pi-image"}

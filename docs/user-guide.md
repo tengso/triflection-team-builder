@@ -23,8 +23,8 @@ complete worked example: a small financial data analysis team.
 | **Owner** | You. A Nostr key that COA recognises as the only identity allowed to authorise team changes. You sign messages with it in the Buzz app; the CLI uses it only to register COA and never stores it on the host. |
 | **COA** | Chief of Agents — the management agent. It runs on Hermes and has a private set of management tools (inspect, propose, execute). It sits in **Office Of COA**. |
 | **Office Of COA** | The owner's private channel with COA. The owner can talk there without mentioning COA; everyone else must mention it. |
-| **Agent** | An ordinary worker: an LLM-driven CLI (Hermes, Pi, Codex or Devin) running in its own locked-down container, connected to Buzz through the upstream `buzz-acp` gateway. It answers when mentioned in a channel it belongs to. |
-| **Harness** | The agent runtime: `hermes` (default), `pi`, `codex`, or `devin`. Chosen at creation, fixed afterwards. |
+| **Agent** | An ordinary worker: an LLM-driven CLI (Hermes, Pi, Codex, Devin or Auggie) running in its own locked-down container, connected to Buzz through the upstream `buzz-acp` gateway. It answers when mentioned in a channel it belongs to. |
+| **Harness** | The agent runtime: `hermes` (default), `pi`, `codex`, `devin`, or `auggie`. Chosen at creation, fixed afterwards. |
 | **Manager** | A trusted host service that owns the Docker socket and the installation state. Every mutation goes through it; it verifies owner signatures itself and never trusts an agent's word. |
 | **Proposal** | A frozen, exact list of operations: team changes posted by COA in the office, or deployment plans posted by an assigned release agent in its own channel. The owner replies `approve` directly to it to execute it as written. |
 | **Release policy** | An operator-enabled standing authorization for an application: the manager deploys each verified CI release to UAT, runs acceptance checks, and promotes the same images to production, with release agents investigating failures (section 9). |
@@ -74,7 +74,10 @@ was persuaded.
   endpoint (`--provider custom --base-url URL`).
 - A Nostr key for the owner. Use the one from your Buzz app if you want your own
   identity to own the team, or generate one for a dedicated owner.
-- Optional: a Devin account key if you want `devin` agents; GitHub tokens if
+- Optional: a Devin account key if you want `devin` agents; an Augment session
+  (`auggie token print`) and locally built runtime and auggie images if you want
+  `auggie` agents (see [Auggie setup](../packaging/README.md#auggie-setup));
+  GitHub tokens if
   agents should push code.
 
 ---
@@ -168,6 +171,9 @@ manager.
 > Create "Modeler" in Research on the devin harness with harness_credential
 > devin-account.
 
+> Create "Reviewer" in Research on the auggie harness with harness_credential
+> augment-account.
+
 Harness rules, enforced by the manager:
 
 | Harness | Provider | MCP connections | Deployment access | Notes |
@@ -176,6 +182,7 @@ Harness rules, enforced by the manager:
 | `codex` | shared (OpenAI, OpenRouter, or a custom URL that serves the Responses API) | yes | yes | OpenAI Codex CLI via `codex-acp`. |
 | `pi` | OpenRouter or custom chat-completions URL | **no** | yes, via CLI | Lightweight coding agent via `pi-acp`. pi has no MCP, so deployment access arrives as a bundled CLI plus a managed skill. |
 | `devin` | Devin account (`harness_credential`) | yes | yes | Devin CLI in ACP mode; the shared provider key is not used. |
+| `auggie` | Augment session (`harness_credential`) | yes | yes | Auggie CLI in ACP mode; the shared provider key is not used. Models are Augment model names. No published image: build it locally ([Auggie setup](../packaging/README.md#auggie-setup)). |
 
 The harness is fixed after creation — to change it, archive the agent and create
 a new one.
@@ -264,7 +271,7 @@ editor:
 - A **skill** is a Markdown `SKILL.md` — house rules, checklists, code
   templates. It is installed into each assigned agent's native skills directory
   (Hermes `~/.hermes/skills`, pi `~/.pi/agent/skills`, Codex `~/.codex/skills`,
-  Devin `~/.config/devin/skills`).
+  Devin `~/.config/devin/skills`, Auggie `~/.augment/skills`).
 - An **MCP connection** is an HTTP(S) endpoint plus an explicit allow-list of
   tool names. For bearer auth, store the token with `team-builder credential`
   and enter its *name*; the manager injects the value into the agent's private
@@ -614,9 +621,9 @@ The note lands in the thread, following the skill's format, citing script paths.
 | --- | --- |
 | Agent never answers a mention | Is it a member of that channel? Mission Control → gateway `connected`? `docker logs <project>-agent-<id>` for provider 401/403 or model errors. |
 | COA says the request was refused | Only the owner key can authorise changes; approvals must be a direct reply to the untouched proposal. |
-| "runtime image is not installed" for pi/codex/devin | `team-builder upgrade --harness NAME --image REF` or `init --pull-harnesses …`. |
+| "runtime image is not installed" for pi/codex/devin/auggie | `team-builder upgrade --harness NAME --image REF` or `init --pull-harnesses …`. |
 | Codex agent fails on a custom provider | Codex uses the Responses API; the base URL must serve `/responses`. |
-| Pi agent cannot get MCP tools | By design — pi has no MCP support here; use hermes/codex/devin. |
+| Pi agent cannot get MCP tools | By design — pi has no MCP support here; use hermes/codex/devin/auggie. |
 | Buzz app cannot connect | Advertised URL must be reachable from the client; use `--internal-url http://relay:3000` with a tunnel for split setups. |
 | Detached server disappeared | Container restart/upgrade stops all processes; only gateway-only restarts preserve them. |
 | Agent ignores a message in a thread | It was not notified: `@mention` it, or reply to its own message from the Buzz app. |

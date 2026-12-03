@@ -47,12 +47,14 @@ class CatalogEntry(BaseModel):
 
 
 def settings(manager, agent):
+    from .runtime import model_of
+
     return Settings.model_validate(
         {
             "name": agent["name"],
             "instructions": agent.get("instructions", ""),
             "soul": agent.get("soul", ""),
-            "model": agent.get("model") or manager.config["model"],
+            "model": model_of(manager.config, agent),
             "tools": agent.get("tools", TOOLS),
             "skills": agent.get("skills", []),
             "mcp": agent.get("mcp", []),

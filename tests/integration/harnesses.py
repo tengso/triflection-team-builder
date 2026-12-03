@@ -40,6 +40,10 @@ def exercise(owner_secret):
     if "devin" in harnesses and not devin_credential:
         harnesses.remove("devin")
         print("TEAM_BUILDER_DEVIN_CREDENTIAL unset; skipping devin")
+    auggie_credential = os.environ.get("TEAM_BUILDER_AUGGIE_CREDENTIAL")
+    if "auggie" in harnesses and not auggie_credential:
+        harnesses.remove("auggie")
+        print("TEAM_BUILDER_AUGGIE_CREDENTIAL unset; skipping auggie")
     expect_failure = os.environ.get("HARNESS_EXPECT_FAILURE") == "1"
 
     execute([{"action": "create_channel", "id": "harness-lab", "name": "Lab"}])
@@ -66,6 +70,8 @@ def exercise(owner_secret):
         }
         if harness == "devin":
             op["harness_credential"] = devin_credential
+        if harness == "auggie":
+            op["harness_credential"] = auggie_credential
         execute([op])
         agent = m.resource(agent_id, "agent")
         wait_ready(agent)

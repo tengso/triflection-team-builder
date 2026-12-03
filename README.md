@@ -49,10 +49,10 @@ credential is stored privately and shared with each agent runtime.
 To use your own images, pass `--buzz-image` and `--runtime-image`. For an unbundled
 Hermes base with the ACP adapter and `buzz` CLI, use `--hermes-image`
 instead; this explicitly enables the local compatibility build. Harness images
-for `pi`, `codex`, and `devin` agents can be recorded at init time with
-`--pi-image`, `--codex-image`, and `--devin-image` (references are stored
-without pulling); add `--pull-harnesses pi,codex,devin` to pull and verify them
-up front. Existing
+for `pi`, `codex`, `devin`, and `auggie` agents can be recorded at init time with
+`--pi-image`, `--codex-image`, `--devin-image`, and `--auggie-image` (references
+are stored without pulling); add `--pull-harnesses pi,codex,devin` to pull and
+verify them up front. Existing
 installations keep their saved images when resumed. Image source pins, publishing,
 and release validation are documented in [packaging/README.md](packaging/README.md).
 
@@ -243,7 +243,7 @@ Inspect Buzz before authorizing another invite ID.
 Every agent — COA included — runs upstream `buzz-acp` as its Buzz gateway,
 driving an ACP agent inside the same isolated worker container: `hermes-acp` for
 Hermes, `pi-acp` for `pi`, `codex-acp` for `codex` (the adapter ships the Codex
-runtime), and `devin acp` for `devin`. The gateway dispatches a turn on @mention
+runtime), `devin acp` for `devin`, and `auggie --acp` for `auggie`. The gateway dispatches a turn on @mention
 (a `p` tag), keeps one session per channel, and runs tool calls under ACP
 `bypass-permissions` — the container is the isolation boundary, and there is no
 per-command approval prompt. Agents post their own replies with
@@ -253,7 +253,11 @@ office without a mention (a buzz-acp rules file).
 Ordinary worker agents can run on a harness other than Hermes: `pi`
 (`ghcr.io/tengso/triflection-team-builder/pi`), `codex`
 (`ghcr.io/tengso/triflection-team-builder/codex`, the OpenAI Codex CLI), or
-`devin` (`ghcr.io/tengso/triflection-team-builder/devin`, the Devin CLI). COA
+`devin` (`ghcr.io/tengso/triflection-team-builder/devin`, the Devin CLI), or
+`auggie` (the Augment Auggie CLI). The Auggie CLI is proprietary and its license
+forbids redistribution, so no auggie image is published: build it locally with
+`HARNESS=auggie` (see [Auggie setup](packaging/README.md#auggie-setup)) and install it
+with `team-builder upgrade --harness auggie --image team-builder-auggie:local`. COA
 itself always runs on Hermes, and an agent's harness cannot be changed after
 creation — archive the agent and create a new one.
 
@@ -265,19 +269,183 @@ not only chat completions); devin agents use a Devin account and
 honour only the model name. For devin, first store the account key on the host
 with `team-builder credential devin-account`, then ask COA for a devin agent
 with `harness_credential devin-account` — the key value never reaches chat or
-the dashboard.
+the dashboard. auggie agents authenticate with an Augment session instead of the
+shared provider: run `auggie auth login` and `auggie token print` on a machine
+with a browser, store the printed session JSON with
+`team-builder credential augment-account --key-file FILE`, and ask COA for an
+auggie agent with `harness_credential augment-account`. The session reaches the
+agent as `AUGMENT_SESSION_AUTH`; a model, if set, must be an Augment model name
+(`auggie model list`), otherwise `claude-opus-5-5` is used. An expired session is
+replaced by storing it under a new credential name.
 
-Harness images are pulled lazily by the manager on first use, or explicitly with
-`team-builder init --pull-harnesses pi,codex,devin` (or the `--pi-image`,
-`--codex-image`, `--devin-image` flags) and
-`team-builder upgrade --harness NAME --image REF`.
+Published harness images are pulled lazily by the manager on first use, or
+explicitly with `team-builder init --pull-harnesses pi,codex,devin` (or the
+`--pi-image`, `--codex-image`, `--devin-image` flags) and
+`team-builder upgrade --harness NAME --image REF`. auggie has no published
+image to pull; build and install it locally (see
+[Auggie setup](packaging/README.md#auggie-setup)).
+
+### Set up an auggie agent
+
+No published image supports auggie: the v0.8.18 wheel and images do not know the
+harness, and the Auggie CLI license forbids redistributing an auggie image. Run
+every command below on the installation host from a checkout of this repository,
+with its virtual environment active (`. .venv/bin/activate`), not from a release
+installation.
+
+#### Build the images
+
+Every situation below starts from these two local images. The manager image
+(`team-builder-hermes:local`) runs the management service; the harness
+image (`team-builder-auggie:local`) runs each auggie agent. Both contain a copy
+of the Team Builder source, so rebuild both after any source change.
+
+```sh
+# Recreate the build contexts from the checked-out revision; the script stops if old ones exist.
+rm -rf .image-build && python packaging/prepare_images.py
+# The published Buzz image (the buzz entry in src/team_builder/resources/images.json).
+BUZZ=ghcr.io/tengso/triflection-team-builder/buzz@sha256:0fe89a77237791717e73f330365a00cd4b057b88ffb3b37765c1bf84102f9f3c
+# Recorded in the images so you can tell which commit they were built from.
+REV=$(git rev-parse HEAD)
+# Manager image.
+docker build -f packaging/Dockerfile.hermes \
+  --build-arg BUZZ_IMAGE=$BUZZ --build-arg SOURCE_REVISION=$REV \
+  -t team-builder-hermes:local .image-build/hermes
+# auggie harness image, with the pinned Auggie CLI installed.
+docker build -f packaging/Dockerfile.harness \
+  --build-arg HARNESS=auggie --build-arg BUZZ_IMAGE=$BUZZ --build-arg SOURCE_REVISION=$REV \
+  -t team-builder-auggie:local .image-build/harness
+```
+
+#### Fresh install
+
+1. Get the source and install it into a virtual environment:
+
+   ```sh
+   git clone https://github.com/tengso/triflection-team-builder.git
+   cd triflection-team-builder
+   python3 -m venv .venv && . .venv/bin/activate
+   pip install -e .    # installs the team-builder command from this checkout
+   ```
+
+2. [Build the images](#build-the-images).
+
+3. Create the team with the local images instead of the published ones:
+
+   ```sh
+   team-builder init --bind 0.0.0.0 --port 3100 \
+     --runtime-image team-builder-hermes:local \
+     --auggie-image team-builder-auggie:local \
+     --pull-harnesses auggie    # check the auggie image now and record its image ID
+   ```
+
+   Answer the prompts as in [Install and initialize](#install-and-initialize).
+
+4. Sign in to Augment on any machine with the Auggie CLI
+   (`npm install -g @augmentcode/auggie@1.2.3`):
+
+   ```sh
+   auggie auth login                             # browser sign-in; add --json to paste the response instead
+   auggie token print > augment-session.json     # the session JSON that the agent uses
+   ```
+
+5. Copy `augment-session.json` to the installation host, store it, and delete the
+   copy:
+
+   ```sh
+   team-builder credential augment-account --key-file augment-session.json
+   rm augment-session.json
+   ```
+
+   The command prints "Ask COA to configure the provider"; for auggie, use the
+   name in the next step instead. Stored credentials cannot be changed later.
+
+6. Ask COA in the office, naming the harness and the stored credential, and
+   approve if COA asks:
+
+   > Create Cody, a coding assistant, in the CCRM Coding channel on the auggie
+   > harness with harness_credential augment-account.
+
+   The model defaults to `claude-opus-5-5`; any other model must be an Augment
+   model ID from `auggie model list`. For GitHub access, run
+   `team-builder github-credential NAME` and tell COA "Assign GitHub credential
+   NAME to Cody."
+
+7. Check the agent, then @mention it in its channel:
+
+   ```sh
+   team-builder agent list    # the agent should show as Up (healthy)
+   ```
+
+#### Upgrade the images
+
+Use this to add auggie to an installation that uses the published images, or to
+pick up source changes in an installation that already runs auggie agents.
+
+1. Update the checkout and the `team-builder` command:
+
+   ```sh
+   git pull
+   pip install -e .
+   ```
+
+2. [Build the images](#build-the-images).
+
+3. Install the new images, manager first:
+
+   ```sh
+   # Replace only the management service; COA and Hermes agents keep their images.
+   team-builder upgrade --runtime-image team-builder-hermes:local --manager-only
+   # Record the new auggie image ID and restart the manager.
+   team-builder upgrade --harness auggie --image team-builder-auggie:local
+   ```
+
+   When the manager starts, it recreates every running auggie agent from the new
+   image, so no restart is needed. `team-builder agent restart` does not
+   switch images: it restarts the existing container with its old image.
+
+4. Agents whose creation failed are not marked as running, so the manager does
+   not recreate them. Ask COA to start them (for example "Start Cody").
+
+#### Switch to a new Augment session (not supported yet)
+
+An agent keeps the credential name it was created with. Stored credentials
+cannot be overwritten, and no operation (`update_agent` or a repeated
+`create_agent`) can point an existing agent at a different credential. When a
+session expires, store the new session under a new name (Fresh install, steps 4
+and 5) and ask COA to create a new agent with a new ID and that credential. The
+new agent has a new Buzz identity and does not keep the old agent's memory.
+
+#### Troubleshooting
+
+```sh
+team-builder agent list                                         # state, health and image of every agent container
+docker image inspect --format '{{.Id}}' team-builder-auggie:local   # compare with the image of the auggie agent
+team-builder logs cody --tail 200                               # the agent's gateway, buzz-acp and auggie output
+team-builder logs manager --tail 200                            # errors from create_agent and start_agent
+team-builder doctor                                             # read-only check of Docker, services and agents
+```
+
+- `Gateway is not ready: tb-…-agent-cody; inspect its Docker logs`: the agent
+  never became healthy, often because its image is out of date. Images built
+  before commit `4dc3fb0` pass `--acp` to `buzz-acp` as a separate argument,
+  which `buzz-acp` rejects. Follow [Upgrade the images](#upgrade-the-images),
+  then ask COA to start the agent.
+- `auggie runtime image is not installed`: the installation has no auggie image.
+  Run `team-builder upgrade --harness auggie --image team-builder-auggie:local`.
+- `Unknown named credential`: COA named a credential that was not stored. Store
+  it with `team-builder credential` and ask COA again.
+- The agent starts but every turn fails authentication: the Augment session has
+  expired or was revoked. See
+  [Switch to a new Augment session](#switch-to-a-new-augment-session-not-supported-yet).
 
 Provider mapping differs per harness: Hermes reads `config.yaml` providers, pi
 reads `models.json` (OpenRouter or a custom OpenAI-compatible chat-completions
 URL — no direct OpenAI, no MCP; deployment access is delivered as a bundled
 CLI and managed skill, see [docs/deployments.md](docs/deployments.md)), codex reads `config.toml` and speaks the
 Responses wire API (a custom base URL must serve `/responses`, not only chat
-completions), and devin honours only the model name. Mission Control shows a
+completions), devin honours only the model name, and auggie reads
+`~/.augment/settings.json` (Augment model name and MCP servers). Mission Control shows a
 Harness column and the same gateway/Buzz health for every harness, sourced from
 the worker-maintained `gateway_state.json` (connected/reconnecting) with turn
 start and delivery records as activity.
@@ -315,7 +483,7 @@ channels, and infrastructure volumes. It saves the previous Compose/config files
 to resume with saved image pins. An interrupted upgrade can be retried with the same
 image. If readiness fails, inspect manager logs before retrying.
 `upgrade --harness NAME --image REF` instead installs a harness image (`pi`,
-`codex`, or `devin`) for agents on that runtime; it records the resolved image
+`codex`, `devin`, or `auggie`) for agents on that runtime; it records the resolved image
 in `config.json` and restarts the manager so running agents pick it up.
 
 `upgrade` does not replace the Buzz relay image or change community addresses.
