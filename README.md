@@ -281,6 +281,58 @@ explicitly with `team-builder init --pull-harnesses pi,codex,devin` (or the
 image to pull; build and install it locally (see
 [Auggie setup](packaging/README.md#auggie-setup)).
 
+### Set up an auggie agent
+
+The v0.8.18 wheel and published images do not know the auggie harness, so run
+every step below from this checkout's virtual environment
+(`. .venv/bin/activate`), not from a release installation.
+
+1. Build and install the runtime and auggie harness images locally. Remove
+   `.image-build/` first so the context matches the checked-out revision:
+
+   ```sh
+   rm -rf .image-build && python packaging/prepare_images.py
+   BUZZ=ghcr.io/tengso/triflection-team-builder/buzz@sha256:0fe89a77237791717e73f330365a00cd4b057b88ffb3b37765c1bf84102f9f3c
+   REV=$(git rev-parse HEAD)
+   docker build -f packaging/Dockerfile.hermes \
+     --build-arg BUZZ_IMAGE=$BUZZ --build-arg SOURCE_REVISION=$REV \
+     -t team-builder-hermes:local .image-build/hermes
+   docker build -f packaging/Dockerfile.harness \
+     --build-arg HARNESS=auggie --build-arg BUZZ_IMAGE=$BUZZ --build-arg SOURCE_REVISION=$REV \
+     -t team-builder-auggie:local .image-build/harness
+   team-builder upgrade --runtime-image team-builder-hermes:local --manager-only
+   team-builder upgrade --harness auggie --image team-builder-auggie:local
+   ```
+
+2. Store an Augment session. On a machine with a browser run `auggie auth login`
+   and `auggie token print > augment-session.json`, copy the file to the host,
+   then run `team-builder credential augment-account --key-file augment-session.json`
+   and delete the file.
+
+3. Ask COA in the office, naming the harness and the stored credential:
+
+   > Create Cody, a coding assistant, in the CCRM Coding channel on the auggie
+   > harness with harness_credential augment-account.
+
+   COA submits a `create_agent` operation with `harness: auggie` and
+   `harness_credential: augment-account`; approve it if COA asks. Add a model
+   only as an Augment model name, otherwise `claude-opus-5-5` is used. To give
+   the agent GitHub access as well, store a token with
+   `team-builder github-credential NAME` and tell COA “Assign GitHub credential
+   NAME to Cody.”
+
+4. Check that `team-builder agent list` shows the agent as healthy, then
+   @mention it in its channel.
+
+If creation fails with `Gateway is not ready: tb-…-agent-cody; inspect its Docker
+logs`, the harness image is out of date: images built before commit `4dc3fb0`
+passed `--acp` to `buzz-acp` as a separate argument, which it rejected, so the
+gateway never started. Rebuild and reinstall the harness image (step 1), then
+ask COA to start the agent or run `team-builder agent start cody`. After later
+source changes, rebuild the same way and restart auggie agents with
+`team-builder agent restart NAME`. When the Augment session expires, store a
+new one under a new credential name.
+
 Provider mapping differs per harness: Hermes reads `config.yaml` providers, pi
 reads `models.json` (OpenRouter or a custom OpenAI-compatible chat-completions
 URL — no direct OpenAI, no MCP; deployment access is delivered as a bundled
