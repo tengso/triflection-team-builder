@@ -75,7 +75,8 @@ def upgrade(
                 timeout=360,
             )
             print(
-                f"{harness} harness image updated; running {harness} agents pick it up on restart."
+                f"{harness} harness image updated; the manager recreates running {harness} agents "
+                "from it as it starts. Ask COA to start agents that are not running."
             )
             return
         if manager_only:

@@ -125,8 +125,9 @@ team-builder upgrade --harness auggie --image team-builder-auggie:local
 
 Add `--manager-only` to the first command to update only the manager and keep
 existing worker containers. Rebuild and repeat both steps after changing the
-Team Builder source; running auggie agents pick up a new harness image on
-restart.
+Team Builder source; the manager recreates running auggie agents from the new
+harness image as it starts. `team-builder agent restart` keeps the old image,
+and agents that are not running must be started through COA.
 
 auggie agents sign in with an Augment session, not the shared provider key. On a
 machine with a browser:
