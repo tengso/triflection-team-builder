@@ -176,6 +176,14 @@ class ConfigureGitHubAccess(Operation):
     credential: Slug | None = None
 
 
+class ConfigureHarnessCredential(Operation):
+    """Point one devin or auggie agent at another stored credential name."""
+
+    action: Literal["configure_harness_credential"]
+    agent: Slug
+    credential: Slug
+
+
 class ExecuteDeployment(Operation):
     action: Literal["execute_deployment"]
     plan_id: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
@@ -285,6 +293,7 @@ ManagementOperation = Annotated[
     | LinkGitHubRepository
     | ConfigureProvider
     | ConfigureGitHubAccess
+    | ConfigureHarnessCredential
     | ExecuteDeployment
     | ConfigureDeploymentAccess
     | RegisterApplication

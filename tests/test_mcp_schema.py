@@ -115,3 +115,20 @@ def test_harness_schema_and_validation():
         ]
     )[0]
     assert op.model_dump(exclude_none=True)["harness"] == "codex"
+
+
+def test_harness_credential_switch_requires_a_name():
+    op = Operations.validate_python(
+        [
+            {
+                "action": "configure_harness_credential",
+                "agent": "aug",
+                "credential": "augment-account-2",
+            }
+        ]
+    )[0]
+    assert op.model_dump()["credential"] == "augment-account-2"
+    with pytest.raises(ValidationError):
+        Operations.validate_python(
+            [{"action": "configure_harness_credential", "agent": "aug"}]
+        )

@@ -53,15 +53,18 @@ def serve(manager, address=("0.0.0.0", 8088)):
                         {"error": detail},
                     )
                 return
-            local_github = self.path == "/operator/github-access"
-            from .github_access import operator_apply, operator_token
+            from . import credentials, github_access
 
+            local = {
+                "/operator/github-access": github_access,
+                "/operator/harness-credential": credentials,
+            }.get(self.path)
             if not hmac.compare_digest(
                 self.headers.get("Authorization", ""),
                 "Bearer "
                 + (
-                    operator_token(manager.secrets)
-                    if local_github
+                    local.operator_token(manager.secrets)
+                    if local
                     else manager.secrets["token"]
                 ),
             ):
@@ -73,8 +76,8 @@ def serve(manager, address=("0.0.0.0", 8088)):
                     raise ValueError("Invalid request size")
                 body = json.loads(self.rfile.read(length))
                 with manager.lock:
-                    if local_github:
-                        result = operator_apply(manager, **body)
+                    if local:
+                        result = local.operator_apply(manager, **body)
                         self.answer(200, result)
                         return
                     methods = {

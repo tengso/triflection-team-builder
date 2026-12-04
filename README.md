@@ -276,7 +276,8 @@ with a browser, store the printed session JSON with
 auggie agent with `harness_credential augment-account`. The session reaches the
 agent as `AUGMENT_SESSION_AUTH`; a model, if set, must be an Augment model name
 (`auggie model list`), otherwise `claude-opus-5-5` is used. An expired session is
-replaced by storing it under a new credential name.
+replaced by storing it under a new credential name and switching the agent to it
+(see [Switch to a new Augment session](#switch-to-a-new-augment-session)).
 
 Published harness images are pulled lazily by the manager on first use, or
 explicitly with `team-builder init --pull-harnesses pi,codex,devin` (or the
@@ -407,14 +408,27 @@ pick up source changes in an installation that already runs auggie agents.
 4. Agents whose creation failed are not marked as running, so the manager does
    not recreate them. Ask COA to start them (for example "Start Cody").
 
-#### Switch to a new Augment session (not supported yet)
+#### Switch to a new Augment session
 
-An agent keeps the credential name it was created with. Stored credentials
-cannot be overwritten, and no operation (`update_agent` or a repeated
-`create_agent`) can point an existing agent at a different credential. When a
-session expires, store the new session under a new name (Fresh install, steps 4
-and 5) and ask COA to create a new agent with a new ID and that credential. The
-new agent has a new Buzz identity and does not keep the old agent's memory.
+Use this when a session expires or is revoked, or to move an agent to another
+Augment account. The same steps switch a devin agent's account key.
+
+1. Sign in and store the new session under a new name (Fresh install, steps 4
+   and 5). Stored credentials cannot be overwritten, so each session needs its
+   own name, for example `augment-account-2`.
+
+2. Point the agent at it, either on the host:
+
+   ```sh
+   team-builder harness-credential cody --credential augment-account-2
+   ```
+
+   or by asking COA: "Switch Cody to harness credential augment-account-2."
+
+The agent keeps its Buzz identity, memory, workspace and channels. A running
+agent restarts with the new session; a stopped agent uses it when it next
+starts. `team-builder agent list` should show it as Up (healthy) again. If the
+host command is interrupted, rerun it with the printed `--request-id`.
 
 #### Troubleshooting
 
@@ -437,7 +451,7 @@ team-builder doctor                                             # read-only chec
   it with `team-builder credential` and ask COA again.
 - The agent starts but every turn fails authentication: the Augment session has
   expired or was revoked. See
-  [Switch to a new Augment session](#switch-to-a-new-augment-session-not-supported-yet).
+  [Switch to a new Augment session](#switch-to-a-new-augment-session).
 
 Provider mapping differs per harness: Hermes reads `config.yaml` providers, pi
 reads `models.json` (OpenRouter or a custom OpenAI-compatible chat-completions

@@ -626,6 +626,40 @@ def lifecycle_command(args):
         team.remove()
 
 
+def operator_request(root, route, module, label, operation, request_id=None):
+    request_id = str(uuid.UUID(request_id)) if request_id else str(uuid.uuid4())
+    print(f"Applying {label}. Retry request ID: {request_id}", flush=True)
+    # The existing manager's HTTP listener owns serialization. Only the
+    # local Docker operator can obtain this separate authentication.
+    script = f"""import json,sys,httpx
+from pathlib import Path
+from team_builder.{module} import operator_token
+secrets=json.loads(Path('/state/secrets.json').read_text())
+with httpx.Client(trust_env=False,timeout=900) as client:
+    result=client.post('http://127.0.0.1:8088/operator/{route}',headers={{'Authorization':'Bearer '+operator_token(secrets)}},json=json.load(sys.stdin))
+    if result.status_code != 200:
+        raise SystemExit('{label} failed; inspect manager status and retry the same request ID')
+    print(json.dumps(result.json()))
+"""
+    output = run(
+        [
+            "docker",
+            "compose",
+            "-f",
+            str(root / "compose.yaml"),
+            "exec",
+            "-T",
+            "manager",
+            "/opt/hermes/.venv/bin/python",
+            "-c",
+            script,
+        ],
+        input=json.dumps({"operation": operation, "request_id": request_id}),
+        timeout=920,
+    )
+    print(output)
+
+
 def parser():
     parser = argparse.ArgumentParser(
         description="Bootstrap a Buzz community managed by Chief of Agents"
@@ -785,7 +819,20 @@ def parser():
         default=None,
         help="Reuse this UUID when retrying an interrupted request",
     )
-    for command in (github_credential, github_access):
+    harness_credential = sub.add_parser(
+        "harness-credential",
+        help="Switch one devin or auggie agent to another stored credential",
+    )
+    harness_credential.add_argument("agent")
+    harness_credential.add_argument(
+        "--credential", required=True, help="Name stored with team-builder credential"
+    )
+    harness_credential.add_argument(
+        "--request-id",
+        default=None,
+        help="Reuse this UUID when retrying an interrupted request",
+    )
+    for command in (github_credential, github_access, harness_credential):
         command.add_argument(
             "--state-dir",
             default=os.environ.get(
@@ -909,41 +956,34 @@ def main():
                 agent=args.agent,
                 credential=args.credential,
             ).model_dump(exclude_none=True)
-            request_id = (
-                str(uuid.UUID(args.request_id))
-                if args.request_id
-                else str(uuid.uuid4())
+            operator_request(
+                root,
+                "github-access",
+                "github_access",
+                "GitHub access",
+                operation,
+                args.request_id,
             )
-            print(f"Applying GitHub access. Retry request ID: {request_id}", flush=True)
-            # The existing manager's HTTP listener owns serialization. Only the
-            # local Docker operator can obtain this separate authentication.
-            script = """import json,sys,httpx
-from pathlib import Path
-from team_builder.github_access import operator_token
-secrets=json.loads(Path('/state/secrets.json').read_text())
-with httpx.Client(trust_env=False,timeout=900) as client:
-    result=client.post('http://127.0.0.1:8088/operator/github-access',headers={'Authorization':'Bearer '+operator_token(secrets)},json=json.load(sys.stdin))
-    if result.status_code != 200:
-        raise SystemExit('GitHub access failed; inspect manager status and retry the same request ID')
-    print(json.dumps(result.json()))
-"""
-            output = run(
-                [
-                    "docker",
-                    "compose",
-                    "-f",
-                    str(root / "compose.yaml"),
-                    "exec",
-                    "-T",
-                    "manager",
-                    "/opt/hermes/.venv/bin/python",
-                    "-c",
-                    script,
-                ],
-                input=json.dumps({"operation": operation, "request_id": request_id}),
-                timeout=920,
+            return
+        if args.command == "harness-credential":
+            from .models import ConfigureHarnessCredential
+
+            root = Path(args.state_dir).expanduser().resolve()
+            if not (root / "config.json").is_file():
+                raise ValueError("Installation not found")
+            operation = ConfigureHarnessCredential(
+                action="configure_harness_credential",
+                agent=args.agent,
+                credential=args.credential,
+            ).model_dump()
+            operator_request(
+                root,
+                "harness-credential",
+                "credentials",
+                "Harness credential change",
+                operation,
+                args.request_id,
             )
-            print(output)
             return
         if args.command == "credential":
             from .credentials import store_credential

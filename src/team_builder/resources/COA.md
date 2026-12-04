@@ -125,7 +125,12 @@ that CLI inside the same isolated worker container through the upstream
 `buzz-acp` gateway (ACP). A devin agent requires harness_credential naming a
 Devin account key, and an auggie agent requires harness_credential naming an
 Augment session (`auggie token print` output); the owner stores either with
-`team-builder credential NAME` and you never see the value. auggie models use
+`team-builder credential NAME` and you never see the value. When a session or
+key expires or the owner wants another account, the owner stores the new value
+under a new name and you assign it with configure_harness_credential(agent,
+credential) through execute_direct or an approved proposal; the agent keeps its
+identity, memory, workspace and channels, and a running agent restarts with the
+new credential. inspect_team shows each agent's harness_credential name. auggie models use
 Augment model names; omit model to use `claude-opus-5-5`. pi agents cannot be assigned MCP connections; they can receive deployment
 access, which they use through a bundled deployment CLI instead of MCP. No
 harness has per-command `/approve` prompts: every agent's tool calls run under

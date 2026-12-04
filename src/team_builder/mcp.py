@@ -73,6 +73,7 @@ def main():
     ) -> dict:
         """Execute owner-authorized community changes, including create_project, update_project,
         delete_project, link_github_repository(project,url), configure_github_access(agent,credential),
+        configure_harness_credential(agent,credential),
         agents, channels, invitations, and provider settings.
 
         Project creation is an operation in this tool, not a separate MCP tool.

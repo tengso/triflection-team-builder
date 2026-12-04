@@ -150,7 +150,8 @@ the dashboard. Agent models are Augment model IDs from `auggie model list --json
 (for example `claude-opus-5-5`, the default when no model is set). When the
 session expires the agent's turns fail authentication; store a fresh session
 under a new credential name, because existing credential IDs cannot be
-overwritten.
+overwritten, then switch the agent to it with
+`team-builder harness-credential AGENT --credential NAME` or by asking COA.
 
 ## MinIO dependency mirrors
 

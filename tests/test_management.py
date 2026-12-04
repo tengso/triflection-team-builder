@@ -287,6 +287,165 @@ def test_auggie_agent_uses_stored_session(manager, monkeypatch):
     assert "aug-token-123" not in json.dumps(manager.inspect())
 
 
+@pytest.fixture
+def auggie_agent(manager, monkeypatch):
+    from team_builder.credentials import store_credential
+
+    real_launch(manager, monkeypatch)
+    manager.config["images"] = {"auggie": "auggie-image"}
+    store_credential(manager.root, "old-session", '{"accessToken": "old-123"}')
+    store_credential(manager.root, "new-session", '{"accessToken": "new-456"}')
+    ops = [
+        {"action": "create_channel", "id": "dev", "name": "Development"},
+        {
+            "action": "create_agent",
+            "id": "aug",
+            "name": "Aug",
+            "instructions": "Work",
+            "channels": ["dev"],
+            "harness": "auggie",
+            "harness_credential": "old-session",
+        },
+    ]
+    assert manager.execute(message(manager, "auggie"), ops)["state"] == "complete"
+    return manager
+
+
+def session_of(manager, agent):
+    env = json.loads((manager.root / "agents" / agent / "managed/env.json").read_text())
+    return env["AUGMENT_SESSION_AUTH"]
+
+
+def test_switch_harness_credential_keeps_agent_identity(auggie_agent):
+    manager = auggie_agent
+    before = manager.resource("aug", "agent")
+    op = {
+        "action": "configure_harness_credential",
+        "agent": "aug",
+        "credential": "new-session",
+    }
+    source = message(manager, "Switch Aug to new-session")
+    result = manager.execute(source, [op])
+    assert result["state"] == "complete"
+    assert manager.execute(source, [op]) == result
+    assert session_of(manager, "aug") == '{"accessToken": "new-456"}'
+    assert ("tb-test-agent-aug", "/opt/team-builder/.venv/bin/python") in (
+        manager.docker.restarts
+    )
+    after = manager.resource("aug", "agent")
+    for field in ("pubkey", "secret", "channel_ids", "creation"):
+        assert after[field] == before[field]
+    assert after["state"] == "running"
+    shown = next(a for a in manager.inspect()["agents"] if a["id"] == "aug")
+    assert shown["harness_credential"] == "new-session"
+    assert "new-456" not in json.dumps(manager.inspect())
+    manager.bootstrap()
+    assert session_of(manager, "aug") == '{"accessToken": "new-456"}'
+
+
+def test_switch_harness_credential_on_stopped_agent(auggie_agent):
+    from team_builder.credentials import assign_harness_credential
+
+    manager = auggie_agent
+    manager.apply({"action": "stop_agent", "id": "aug"})
+    restarts = list(manager.docker.restarts)
+    assign_harness_credential(manager, {"agent": "aug", "credential": "new-session"})
+    assert manager.resource("aug", "agent")["state"] == "stopped"
+    assert manager.docker.restarts == restarts
+    manager.apply({"action": "start_agent", "id": "aug"})
+    assert session_of(manager, "aug") == '{"accessToken": "new-456"}'
+
+
+def test_switch_harness_credential_rejections(auggie_agent, create_ops):
+    from team_builder.credentials import assign_harness_credential
+
+    manager = auggie_agent
+    with pytest.raises(ValueError, match="Unknown named credential"):
+        assign_harness_credential(manager, {"agent": "aug", "credential": "missing"})
+    assert manager.resource("aug", "agent")["harness_credential"] == "old-session"
+    assert manager.execute(message(manager, "hermes"), create_ops[1:])["state"] == (
+        "complete"
+    )
+    with pytest.raises(ValueError, match="Only devin and auggie"):
+        assign_harness_credential(
+            manager, {"agent": "engineer", "credential": "new-session"}
+        )
+    assert not manager.resource("engineer", "agent").get("harness_credential")
+    manager.apply({"action": "archive_agent", "id": "aug"})
+    with pytest.raises(ValueError, match="Archived"):
+        assign_harness_credential(
+            manager, {"agent": "aug", "credential": "new-session"}
+        )
+
+
+def test_harness_credential_operator_endpoint(auggie_agent, monkeypatch):
+    import threading
+    import uuid
+
+    import httpx
+
+    from team_builder import credentials, github_access
+    from team_builder.server import serve
+
+    manager = auggie_agent
+    body = {
+        "request_id": str(uuid.uuid4()),
+        "operation": {
+            "action": "configure_harness_credential",
+            "agent": "aug",
+            "credential": "new-session",
+        },
+    }
+    launch = manager.launch
+
+    def fail_launch(agent):
+        raise RuntimeError("Transient restart failure")
+
+    monkeypatch.setattr(manager, "launch", fail_launch)
+    with pytest.raises(RuntimeError, match="Transient"):
+        credentials.operator_apply(manager, **body)
+    monkeypatch.setattr(manager, "launch", launch)
+    server = serve(manager, ("127.0.0.1", 0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with httpx.Client(
+            base_url=f"http://127.0.0.1:{server.server_port}", trust_env=False
+        ) as client:
+            for token in (
+                "invalid",
+                manager.secrets["token"],
+                github_access.operator_token(manager.secrets),
+            ):
+                assert (
+                    client.post(
+                        "/operator/harness-credential",
+                        json=body,
+                        headers={"Authorization": "Bearer " + token},
+                    ).status_code
+                    == 403
+                )
+            headers = {
+                "Authorization": "Bearer " + credentials.operator_token(manager.secrets)
+            }
+            response = client.post(
+                "/operator/harness-credential", json=body, headers=headers
+            )
+            assert response.status_code == 200
+            assert response.json()["harness_credential"] == "new-session"
+            assert (
+                client.post(
+                    "/operator/harness-credential", json=body, headers=headers
+                ).json()
+                == response.json()
+            )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+    assert session_of(manager, "aug") == '{"accessToken": "new-456"}'
+
+
 def test_coa_and_pi_restrictions(manager, monkeypatch):
     real_launch(manager, monkeypatch)
     manager.config["images"] = {"pi": "pi-image"}

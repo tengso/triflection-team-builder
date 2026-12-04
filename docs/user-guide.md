@@ -185,7 +185,10 @@ Harness rules, enforced by the manager:
 | `auggie` | Augment session (`harness_credential`) | yes | yes | Auggie CLI in ACP mode; the shared provider key is not used. Models are Augment model names. No published image: build it locally ([Auggie setup](../packaging/README.md#auggie-setup)). |
 
 The harness is fixed after creation — to change it, archive the agent and create
-a new one.
+a new one. A devin or auggie agent's credential can be switched: store the new
+value under a new name, then ask COA ("Switch Reviewer to harness credential
+augment-account-2.") or run `team-builder harness-credential reviewer
+--credential augment-account-2`.
 
 **Adjust, pause, retire**
 
