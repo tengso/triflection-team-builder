@@ -77,7 +77,7 @@ are the installation reproducibility boundary.
 The Buzz patch preserves the tested metadata and external-repository behavior.
 `buzz-internal-relay.patch` adds an explicit internal authority for the same
 community while preserving host-bound HTTP/WebSocket authentication and rejecting
-unknown hosts. `prepare_images.py` applies both patches and records their hashes.
+unknown hosts. Requests on that internal authority sign plain `ws://`/`http://` even when the public `RELAY_URL` is `wss://` (images labelled `io.team-builder.public-https=1`), so a community can move to a public HTTPS name without breaking agents. unknown hosts. `prepare_images.py` applies both patches and records their hashes.
 New Buzz and Hermes images carry `io.team-builder.internal-relay=1`; the CLI
 checks this capability when separate client/internal URLs are requested. Previously
 published image digests do not gain this capability automatically.

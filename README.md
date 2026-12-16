@@ -91,6 +91,8 @@ To serve the [buzz-app](https://github.com/tengso/buzz-app) browser build to use
 outside the firewall through a path-prefixed login gateway instead of tunnels, follow
 [docs/runbooks/web-frontend-behind-gateway.md](docs/runbooks/web-frontend-behind-gateway.md).
 
+To move an existing community to a public HTTPS name later, use `team-builder address set --url https://NAME` (see the user guide, *Public HTTPS address*).
+
 Automation also supports `TEAM_BUILDER_INTERNAL_URL`. Omitting `--internal-url`
 preserves the original shared-URL behavior and validation. Existing installations
 resume with their stored addresses; `init` does not change an existing community's
