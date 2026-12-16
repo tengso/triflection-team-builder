@@ -327,7 +327,35 @@ team-builder upgrade --harness codex --image ghcr.io/…/codex@sha256:…
 team-builder proxy set --url http://proxy.corp:3128   # egress proxy for agents
 team-builder proxy status / disable
 team-builder dashboard status / rotate-key / disable
+team-builder address status
+team-builder address set --url https://team.example.com   # move the community to a public HTTPS name
 ```
+
+### Public HTTPS address
+
+A community created with a private address (e.g. `http://100.64.0.5:3100`, a tailnet
+IP) can move to a public name so the Buzz desktop, mobile and web apps reach it from
+anywhere. Requirements:
+
+- The installation has a separate agent URL (`--internal-url http://relay:3000`);
+  agents keep using it and never depend on the public name.
+- The Buzz image carries `io.team-builder.public-https=1` (0.8.19+; run
+  `team-builder upgrade` first).
+- A TLS front already serves the name with a certificate and forwards it to the
+  relay's published port, **passing the Host header unchanged**, with WebSocket
+  upgrades and long timeouts (e.g. host nginx + certbot).
+
+`team-builder address set --url https://NAME` backs up `config.json` and
+`compose.yaml` under `upgrades/address-<time>/`, renames the community's host in the
+relay database (exactly one active community, matched exactly), re-renders
+`compose.yaml` (`RELAY_URL=wss://NAME`, media links `https://NAME/media`), recreates
+the relay and restarts the manager. If the restart fails it restores the old host,
+files and services. Running it again with the old URL moves the community back.
+
+After the move, clients join `https://NAME` (Buzz uses `wss://NAME`); the old address
+no longer resolves to the community, and links in earlier messages (media, invites)
+keep their old host. Requests on the internal URL still sign plain `ws://`/`http://`;
+the relay patch accepts that only for the configured internal authority.
 
 All commands take `--state-dir` (or `TEAM_BUILDER_STATE_DIR`); the default is
 `~/.local/state/team-builder/default`.

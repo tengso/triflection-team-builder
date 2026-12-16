@@ -658,6 +658,22 @@ def parser():
                 "--key-output",
                 help="Write the one-time key to a new private file instead of stdout",
             )
+    address = sub.add_parser(
+        "address", help="Show or change the community's client-facing address"
+    )
+    address_sub = address.add_subparsers(dest="address_command", required=True)
+    for action in ("status", "set"):
+        item = address_sub.add_parser(action)
+        item.add_argument(
+            "--state-dir",
+            default=os.environ.get(
+                "TEAM_BUILDER_STATE_DIR", "~/.local/state/team-builder/default"
+            ),
+        )
+        if action == "set":
+            item.add_argument(
+                "--url", required=True, help="e.g. https://team.example.com"
+            )
     proxy = sub.add_parser("proxy", help="Configure HTTP egress proxy for agents")
     proxy_sub = proxy.add_subparsers(dest="proxy_command", required=True)
     for action in ("set", "status", "disable"):
@@ -868,6 +884,11 @@ def main():
             return
         if args.command == "proxy":
             from .proxy import command
+
+            command(args)
+            return
+        if args.command == "address":
+            from .address import command
 
             command(args)
             return

@@ -1,6 +1,78 @@
+diff --git a/crates/buzz-relay/src/api/bridge.rs b/crates/buzz-relay/src/api/bridge.rs
+index 37c549610..86c8fc5ec 100644
+--- a/crates/buzz-relay/src/api/bridge.rs
++++ b/crates/buzz-relay/src/api/bridge.rs
+@@ -216,7 +216,9 @@ pub(crate) fn nip98_expected_url(
+     tenant: &TenantContext,
+     path: &str,
+ ) -> String {
+-    let scheme = if config_relay_url.trim_start().starts_with("wss://") {
++    let scheme = if config_relay_url.trim_start().starts_with("wss://")
++        && !crate::tenant::is_internal_authority(tenant.host(), config_relay_url)
++    {
+         "https"
+     } else {
+         "http"
+@@ -242,7 +244,9 @@ pub(crate) fn nip98_expected_url(
+ /// Path is empty — clients put the bare WS origin (`ws://host[:port]`) in the
+ /// `relay` tag, matching how `EventBuilder::auth` accepts a [`nostr::RelayUrl`].
+ pub(crate) fn nip42_expected_relay_url(config_relay_url: &str, tenant: &TenantContext) -> String {
+-    let scheme = if config_relay_url.trim_start().starts_with("wss://") {
++    let scheme = if config_relay_url.trim_start().starts_with("wss://")
++        && !crate::tenant::is_internal_authority(tenant.host(), config_relay_url)
++    {
+         "wss"
+     } else {
+         "ws"
+diff --git a/crates/buzz-relay/src/api/git/transport.rs b/crates/buzz-relay/src/api/git/transport.rs
+index 381a7f665..11a0183dd 100644
+--- a/crates/buzz-relay/src/api/git/transport.rs
++++ b/crates/buzz-relay/src/api/git/transport.rs
+@@ -336,7 +336,9 @@ fn git_expected_url(
+     tenant: &TenantContext,
+     path_and_query: &str,
+ ) -> Option<String> {
+-    let scheme = if config_relay_url.trim_start().starts_with("wss://") {
++    let scheme = if config_relay_url.trim_start().starts_with("wss://")
++        && !crate::tenant::is_internal_authority(tenant.host(), config_relay_url)
++    {
+         "https"
+     } else {
+         "http"
+diff --git a/crates/buzz-relay/src/api/invites.rs b/crates/buzz-relay/src/api/invites.rs
+index 6714281f4..982ca1732 100644
+--- a/crates/buzz-relay/src/api/invites.rs
++++ b/crates/buzz-relay/src/api/invites.rs
+@@ -348,7 +348,7 @@ pub async fn mint_invite(
+         "expires_at": expires_at_unix,
+         "max_uses": invite.max_uses,
+         "uses_remaining": invite.uses_remaining,
+-        "url": format!("{scheme}://{}/invite/{}", tenant.host(), invite.code),
++        "url": format!("{scheme}://{}/invite/{}", crate::tenant::client_facing_host(tenant.host(), &state.config.relay_url), invite.code),
+     })))
+ }
+ 
+diff --git a/crates/buzz-relay/src/api/media.rs b/crates/buzz-relay/src/api/media.rs
+index 780532ec5..27e443fab 100644
+--- a/crates/buzz-relay/src/api/media.rs
++++ b/crates/buzz-relay/src/api/media.rs
+@@ -490,7 +490,10 @@ pub(crate) fn media_base_url_for_tenant(config_relay_url: &str, tenant_host: &st
+     } else {
+         "http"
+     };
+-    format!("{scheme}://{tenant_host}/media")
++    format!(
++        "{scheme}://{}/media",
++        crate::tenant::client_facing_host(tenant_host, config_relay_url)
++    )
+ }
+ 
+ fn rewrite_descriptor_urls_for_tenant(
+diff --git a/crates/buzz-relay/src/tenant.rs b/crates/buzz-relay/src/tenant.rs
+index 88b75f7d6..10c6d447b 100644
 --- a/crates/buzz-relay/src/tenant.rs
 +++ b/crates/buzz-relay/src/tenant.rs
-@@ -122,6 +122,38 @@
+@@ -122,6 +122,52 @@ pub async fn bind_deployment_community<R: HostResolver>(
  /// `buzz-admin` CLI derive a byte-identical authority (same port/IPv6 handling).
  pub use buzz_core::tenant::relay_url_authority;
  
@@ -29,6 +101,20 @@
 +    Some(canonical)
 +}
 +
++/// True when `host` is the configured internal authority of this deployment. Such
++/// requests arrive over plain HTTP/WebSocket (the internal URL must be `http://`),
++/// so their NIP-42/NIP-98 signatures name `ws://`/`http://` even when the public
++/// `RELAY_URL` is `wss://`.
++fn internal_authority(host: &str, internal_url: &str, relay_url: &str) -> bool {
++    internal_community_host(host, internal_url, relay_url).is_some()
++}
++
++/// [`internal_authority`] for the configured `BUZZ_INTERNAL_RELAY_URL`.
++pub(crate) fn is_internal_authority(host: &str, relay_url: &str) -> bool {
++    let internal = std::env::var("BUZZ_INTERNAL_RELAY_URL").unwrap_or_default();
++    internal_authority(host, &internal, relay_url)
++}
++
 +/// Public links always use the client-facing authority, even on an internal
 +/// authenticated request. Authentication itself still uses TenantContext.host.
 +pub(crate) fn client_facing_host(host: &str, relay_url: &str) -> String {
@@ -39,7 +125,7 @@
  /// Production [`HostResolver`]: the relay resolves hosts against the durable
  /// `communities` host map in Postgres.
  ///
-@@ -138,10 +170,25 @@
+@@ -138,10 +184,25 @@ impl HostResolver for buzz_db::Db {
          &self,
          normalized_host: &str,
      ) -> Result<Option<CommunityId>, Self::Error> {
@@ -69,7 +155,7 @@
      }
  }
  
-@@ -331,3 +378,33 @@
+@@ -331,3 +392,46 @@ mod tests {
          }
      }
  }
@@ -102,29 +188,17 @@
 +        }
 +        assert_eq!(internal_community_host("relay:3000", internal, ""), None);
 +    }
++
++    #[test]
++    fn internal_authority_is_plain_even_behind_a_wss_public_url() {
++        let internal = "http://relay:3000";
++        let public = "wss://happyvalley.example";
++        assert!(internal_authority("relay:3000", internal, public));
++        // The public host and unknown hosts keep the deployment's TLS posture.
++        for other in ["happyvalley.example", "evil:3000", ""] {
++            assert!(!internal_authority(other, internal, public));
++        }
++        // No internal URL configured: nothing is internal.
++        assert!(!internal_authority("relay:3000", "", public));
++    }
 +}
---- a/crates/buzz-relay/src/api/media.rs
-+++ b/crates/buzz-relay/src/api/media.rs
-@@ -490,7 +490,10 @@
-     } else {
-         "http"
-     };
--    format!("{scheme}://{tenant_host}/media")
-+    format!(
-+        "{scheme}://{}/media",
-+        crate::tenant::client_facing_host(tenant_host, config_relay_url)
-+    )
- }
- 
- fn rewrite_descriptor_urls_for_tenant(
---- a/crates/buzz-relay/src/api/invites.rs
-+++ b/crates/buzz-relay/src/api/invites.rs
-@@ -348,7 +348,7 @@
-         "expires_at": expires_at_unix,
-         "max_uses": invite.max_uses,
-         "uses_remaining": invite.uses_remaining,
--        "url": format!("{scheme}://{}/invite/{}", tenant.host(), invite.code),
-+        "url": format!("{scheme}://{}/invite/{}", crate::tenant::client_facing_host(tenant.host(), &state.config.relay_url), invite.code),
-     })))
- }
- 
