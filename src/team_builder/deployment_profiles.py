@@ -362,9 +362,9 @@ class Profiles:
             result = docker.call(
                 "POST", "/containers/" + identifier + "/wait", timeout=PROBE_TIMEOUT
             )
-            return result.get("StatusCode") == 0
+            reachable = result.get("StatusCode") == 0
         except Exception:  # noqa: BLE001 -- do not expose Docker diagnostics
-            return False
+            reachable = False
         finally:
             if identifier:
                 try:
@@ -374,7 +374,10 @@ class Profiles:
                         timeout=PROBE_TIMEOUT,
                     )
                 except Exception:  # noqa: BLE001 -- no raw Docker errors
-                    return False
+                    reachable = (
+                        False  # a probe container we cannot remove fails the check
+                    )
+        return reachable
 
     def assert_current(self, plan):
         binding = plan.get("configuration")
