@@ -12,19 +12,30 @@ from .storage import private_write
 
 
 def upgrade(
-    state_dir, image=None, *, manager_only=False, harness=None, harness_image=None
+    state_dir,
+    image=None,
+    *,
+    manager_only=False,
+    harness=None,
+    harness_image=None,
+    relay=False,
 ):
     from .cli import (
         PUBLISHED_IMAGES,
         prepare_runtime,
         require_buzz_acp,
         require_harness_image,
+        require_internal_relay_image,
         resolve_image,
         run,
     )
 
     if platform.system() != "Linux":
         raise ValueError("Run upgrades on the Linux host of the installation")
+    if relay and (harness or manager_only or image):
+        raise ValueError(
+            "--relay cannot be combined with --harness, --manager-only or --runtime-image"
+        )
     if harness:
         if manager_only or image:
             raise ValueError(
@@ -40,7 +51,11 @@ def upgrade(
         config = json.loads((root / "config.json").read_text())
         if config["host_root"] != str(root):
             raise ValueError("Installation was moved; restore its recorded state path")
-        if harness:
+        if relay:
+            resolved = resolve_image(PUBLISHED_IMAGES["buzz"])
+            if config.get("internal_url"):
+                require_internal_relay_image(resolved)
+        elif harness:
             resolved = resolve_image(harness_image)
             require_harness_image(resolved, harness)
         else:
@@ -52,6 +67,34 @@ def upgrade(
         backup = root / "upgrades" / str(uuid.uuid4())
         private_write(backup / "config.json", (root / "config.json").read_bytes())
         private_write(backup / "compose.yaml", compose_path.read_bytes())
+        if relay:
+            if config["images"].get("relay") == resolved:
+                print("The relay already runs this release's Buzz image.")
+                return
+            config["images"]["relay"] = resolved
+            document["services"]["relay"]["image"] = resolved
+            private_write(root / "config.json", config)
+            private_write(compose_path, yaml.safe_dump(document).encode())
+            print(
+                f"Restarting the relay on the new Buzz image. Previous configuration: {backup}",
+                flush=True,
+            )
+            compose = ["docker", "compose", "-f", str(compose_path)]
+            run(
+                [
+                    *compose,
+                    "up",
+                    "-d",
+                    "--no-deps",
+                    "--wait",
+                    "--wait-timeout",
+                    "300",
+                    "relay",
+                ],
+                timeout=420,
+            )
+            print("Relay updated; agents and the manager reconnect on their own.")
+            return
         if harness:
             config.setdefault("images", {})[harness] = resolved
             private_write(root / "config.json", config)

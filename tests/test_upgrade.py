@@ -1,5 +1,6 @@
 import json
 
+import pytest
 import yaml
 
 from team_builder.storage import private_write
@@ -126,3 +127,44 @@ def test_full_upgrade_records_published_harness_images(tmp_path, monkeypatch):
     images = json.loads((tmp_path / "config.json").read_text())["images"]
     assert images["pi"] == "ghcr.io/x/pi@sha256:1"
     assert "codex" not in images and images["hermes"] == "new-digest"
+
+
+def test_relay_upgrade_moves_only_the_relay(tmp_path, monkeypatch):
+    from team_builder import cli
+
+    monkeypatch.setattr("team_builder.upgrade.platform.system", lambda: "Linux")
+    config = {
+        "host_root": str(tmp_path),
+        "runtime_image": "runtime",
+        "internal_url": "http://relay:3000",
+        "images": {"hermes": "runtime", "relay": "sha256:old"},
+    }
+    compose = {
+        "services": {"manager": {"image": "runtime"}, "relay": {"image": "sha256:old"}}
+    }
+    private_write(tmp_path / "config.json", config)
+    private_write(tmp_path / "compose.yaml", yaml.safe_dump(compose).encode())
+    calls, checked = [], []
+    monkeypatch.setattr(cli, "PUBLISHED_IMAGES", {"buzz": "ghcr.io/x/buzz@sha256:1"})
+    monkeypatch.setattr(cli, "resolve_image", lambda image: "sha256:new")
+    monkeypatch.setattr(cli, "require_internal_relay_image", checked.append)
+    monkeypatch.setattr(cli, "prepare_runtime", lambda image: pytest.fail("no runtime"))
+    monkeypatch.setattr(cli, "run", lambda args, **kwargs: calls.append(args))
+    upgrade(str(tmp_path), relay=True)
+    actual = json.loads((tmp_path / "config.json").read_text())
+    assert (
+        actual["images"]["relay"] == "sha256:new"
+        and actual["runtime_image"] == "runtime"
+    )
+    doc = yaml.safe_load((tmp_path / "compose.yaml").read_text())
+    assert doc["services"]["relay"]["image"] == "sha256:new"
+    assert doc["services"]["manager"]["image"] == "runtime"
+    assert checked == ["sha256:new"]
+    assert len(calls) == 1 and calls[0][-1] == "relay" and "--no-deps" in calls[0]
+    backup = next((tmp_path / "upgrades").iterdir())
+    assert json.loads((backup / "config.json").read_text()) == config
+    calls.clear()
+    upgrade(str(tmp_path), relay=True)  # already current: nothing restarts
+    assert calls == []
+    with pytest.raises(ValueError):
+        upgrade(str(tmp_path), "img", relay=True)

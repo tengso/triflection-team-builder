@@ -112,7 +112,11 @@ class Mover:
         )
 
     def rename_host(self, old, new):
-        """Exactly one active community moves from ``old`` to ``new`` (idempotent)."""
+        """Exactly one active community moves from ``old`` to ``new`` (idempotent).
+
+        One statement that returns only a count: psql adds a command tag
+        (``UPDATE 1``) to RETURNING output, which must not be mistaken for rows.
+        """
         rows = self.psql(
             "SELECT host FROM communities WHERE deletion_state = 'active' AND lower(host) IN ("
             f"lower({_sql_literal(old)}), lower({_sql_literal(new)}))"
@@ -124,12 +128,12 @@ class Mover:
                 f"Expected exactly one active community at {old}; found {rows or 'none'}"
             )
         changed = self.psql(
-            f"UPDATE communities SET host = {_sql_literal(new)} "
+            f"WITH moved AS (UPDATE communities SET host = {_sql_literal(new)} "
             f"WHERE deletion_state = 'active' AND lower(host) = lower({_sql_literal(old)}) "
-            "RETURNING id"
-        ).split()
-        if len(changed) != 1:
-            raise RuntimeError(f"Community host update touched {len(changed)} rows")
+            "RETURNING id) SELECT count(*) FROM moved"
+        ).strip()
+        if changed != "1":
+            raise RuntimeError(f"Community host update touched {changed or 'no'} rows")
         return True
 
     def restart(self):
@@ -178,21 +182,21 @@ def set_address(root, url, run, render, out=print, clock=time.time):
                 "inspect",
                 "--format",
                 '{{index .Config.Labels "' + CAPABILITY + '"}}',
-                config["images"]["buzz"],
+                config["images"]["relay"],
             ]
         )
         if label != "1":
             raise ValueError(
-                f"An https address needs a Buzz image with {CAPABILITY}=1 "
-                "(run team-builder upgrade first)"
+                f"An https address needs a Buzz relay image with {CAPABILITY}=1 "
+                "(run team-builder upgrade --relay first)"
             )
     mover = Mover(root, run, out, clock)
     backup = root / "upgrades" / f"address-{int(clock())}"
     private_write(backup / "config.json", (root / "config.json").read_bytes())
     private_write(backup / "compose.yaml", (root / "compose.yaml").read_bytes())
     out(f"Backup: {backup}")
-    renamed = mover.rename_host(old, new)
     try:
+        mover.rename_host(old, new)
         updated = dict(config, advertised_url=new_url)
         private_write(root / "config.json", updated)
         private_write(root / "compose.yaml", render(updated, secrets).encode())
@@ -202,8 +206,8 @@ def set_address(root, url, run, render, out=print, clock=time.time):
         out("Failed; restoring the previous address")
         private_write(root / "config.json", (backup / "config.json").read_bytes())
         private_write(root / "compose.yaml", (backup / "compose.yaml").read_bytes())
-        if renamed:
-            mover.rename_host(new, old)
+        # Whatever the failure, put the host back if it moved (no-op otherwise).
+        mover.rename_host(new, old)
         mover.restart()
         raise
     out(

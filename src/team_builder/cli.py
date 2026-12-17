@@ -767,6 +767,12 @@ def parser():
     upgrade.add_argument(
         "--image", help="Image reference for --harness (required with --harness)"
     )
+    upgrade.add_argument(
+        "--relay",
+        action="store_true",
+        help="Update only the Buzz relay to this release's published image "
+        "(restarts the relay; agents reconnect)",
+    )
     credential = sub.add_parser(
         "credential", help="Store a named model provider credential"
     )
@@ -906,6 +912,7 @@ def main():
                 manager_only=args.manager_only,
                 harness=args.harness,
                 harness_image=args.image,
+                relay=args.relay,
             )
             return
         if args.command in ("github-credential", "github-access"):
