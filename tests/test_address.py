@@ -65,8 +65,8 @@ class FakeDocker:
             old = sql.split("lower(host) = lower('")[1].split("'")[0]
             if self.host == old:
                 self.host = new
-                return "455af81c-96ec-4c0c-a968-951fdaf63d2f"
-            return ""
+                return "1"
+            return "0"
         if "up" in args and "relay" in args and self.fail_restart:
             self.fail_restart -= 1
             raise RuntimeError("docker compose failed (exit 1)")
@@ -169,6 +169,38 @@ def test_refuses_unsafe_moves(tmp_path, kwargs, docker, message):
             render,
             lambda m: None,
         )
+    assert (
+        json.loads((tmp_path / "config.json").read_text())["advertised_url"]
+        == "http://100.114.208.77:3100"
+    )
+
+
+def test_count_mismatch_after_rename_restores_everything(tmp_path):
+    """Regression (Happy Valley 2026-12-17): a failure right after the rename used to
+    leave the new host in the database with the old config and relay."""
+    _install(tmp_path)
+
+    class Odd(FakeDocker):
+        def __call__(self, args, **kwargs):
+            out = super().__call__(args, **kwargs)
+            if (
+                "psql" in args
+                and "happyvalley" in args[-1].split("SET host = ")[-1][:30]
+                and out == "1"
+            ):
+                return "3"  # the forward move reports a wrong count after committing
+            return out
+
+    docker = Odd()
+    with pytest.raises(RuntimeError, match="touched 3 rows"):
+        set_address(
+            tmp_path,
+            "https://happyvalley.3flection.com",
+            docker,
+            render,
+            lambda m: None,
+        )
+    assert docker.host == "100.114.208.77:3100"
     assert (
         json.loads((tmp_path / "config.json").read_text())["advertised_url"]
         == "http://100.114.208.77:3100"
