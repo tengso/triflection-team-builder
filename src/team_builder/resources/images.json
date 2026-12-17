@@ -1,7 +1,7 @@
 {
-  "buzz": "ghcr.io/tengso/triflection-team-builder/buzz@sha256:0fe89a77237791717e73f330365a00cd4b057b88ffb3b37765c1bf84102f9f3c",
-  "hermes": "ghcr.io/tengso/triflection-team-builder/hermes@sha256:0f63433ffab8ab04124a7ae1702ec14963c6aec37f0074dab6fe90925c79f406",
-  "pi": "ghcr.io/tengso/triflection-team-builder/pi@sha256:16a42c26416745befcdfaca818c0610dbaec0abff0c7c769c68aee06c7a481ea",
-  "codex": "ghcr.io/tengso/triflection-team-builder/codex@sha256:87361142e1aeb31bdedc7001dcf63a4a1361a26a34537a0969a22f371cb4ee03",
-  "devin": "ghcr.io/tengso/triflection-team-builder/devin@sha256:ee0f6bd2dd03fef1920aa9b17375f0b4bd5fee4b44e55679463386ec7faff122"
+  "buzz": "ghcr.io/tengso/triflection-team-builder/buzz@sha256:7db8a9300320eab599650073cf447d8c2ad7b244c75f8e27ed2e97bbfa1a0888",
+  "hermes": "ghcr.io/tengso/triflection-team-builder/hermes@sha256:058daf5092964328fa028c0ca85b7ec67ba45a6476e2ed99b0cc500e86565c78",
+  "pi": "ghcr.io/tengso/triflection-team-builder/pi@sha256:347c950ead407e37c0354aa860ebaf9bed4dd4d8777faea124dd121ef6bced47",
+  "codex": "ghcr.io/tengso/triflection-team-builder/codex@sha256:2ec8fdd96ae034fec9a75c19b5858ca275b6414a95f52310d8e6ea15228a00c0",
+  "devin": "ghcr.io/tengso/triflection-team-builder/devin@sha256:624a1192cca70c505706dcdec665fe731c5e7b869f59897acab84d922c3f9991"
 }

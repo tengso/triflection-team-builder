@@ -84,7 +84,7 @@ was persuaded.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.8.18/buzz_team_builder-0.8.18-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.8.19/buzz_team_builder-0.8.19-py3-none-any.whl'
 team-builder init --bind 0.0.0.0 --port 3100
 ```
 
@@ -324,6 +324,7 @@ team-builder prune [--dry-run] [--yes]        # leftover probes + unused Team Bu
 team-builder upgrade                          # new wheel installed → update manager + agents
 team-builder upgrade --manager-only           # keep worker containers untouched
 team-builder upgrade --harness codex --image ghcr.io/…/codex@sha256:…
+team-builder upgrade --relay                  # only the relay → this release's Buzz image
 team-builder proxy set --url http://proxy.corp:3128   # egress proxy for agents
 team-builder proxy status / disable
 team-builder dashboard status / rotate-key / disable
@@ -339,8 +340,8 @@ anywhere. Requirements:
 
 - The installation has a separate agent URL (`--internal-url http://relay:3000`);
   agents keep using it and never depend on the public name.
-- The Buzz image carries `io.team-builder.public-https=1` (0.8.19+; run
-  `team-builder upgrade` first).
+- The relay runs a Buzz image with `io.team-builder.public-https=1` (0.8.19+; run
+  `team-builder upgrade --relay` first; ordinary upgrades never touch the relay).
 - A TLS front already serves the name with a certificate and forwards it to the
   relay's published port, **passing the Host header unchanged**, with WebSocket
   upgrades and long timeouts (e.g. host nginx + certbot).
@@ -471,7 +472,7 @@ PM owns the team; a quant developer joins as a human member.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.8.18/buzz_team_builder-0.8.18-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.8.19/buzz_team_builder-0.8.19-py3-none-any.whl'
 printf '%s\n' 'sk-or-v1-…' > ~/openrouter.key && chmod 600 ~/openrouter.key
 # owner.key holds the PM's Nostr secret (hex or nsec)
 team-builder init --non-interactive --name "Alpha Desk" \

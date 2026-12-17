@@ -178,13 +178,13 @@ def set_address(root, url, run, render, out=print, clock=time.time):
                 "inspect",
                 "--format",
                 '{{index .Config.Labels "' + CAPABILITY + '"}}',
-                config["images"]["buzz"],
+                config["images"]["relay"],
             ]
         )
         if label != "1":
             raise ValueError(
-                f"An https address needs a Buzz image with {CAPABILITY}=1 "
-                "(run team-builder upgrade first)"
+                f"An https address needs a Buzz relay image with {CAPABILITY}=1 "
+                "(run team-builder upgrade --relay first)"
             )
     mover = Mover(root, run, out, clock)
     backup = root / "upgrades" / f"address-{int(clock())}"

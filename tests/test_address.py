@@ -78,7 +78,7 @@ def _install(tmp_path, **extra):
         "host_root": str(tmp_path),
         "advertised_url": "http://100.114.208.77:3100",
         "internal_url": "http://relay:3000",
-        "images": {"buzz": "ghcr.io/x/buzz@sha256:abc"},
+        "images": {"relay": "sha256:abc"},
         **extra,
     }
     (tmp_path / "config.json").write_text(json.dumps(config))
