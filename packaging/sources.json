@@ -25,8 +25,8 @@
     "package": "@agentclientprotocol/codex-acp"
   },
   "devin": {
-    "version": "3000.10.21",
-    "url": "https://static.devin.ai/cli/3000.10.21/devin-3000.10.21-x86_64-unknown-linux.tar.gz",
-    "sha256": "7cac6f5739ba3a3e5542f3b7fa07ed902d6dfb96ca22e4c63ae84c03bb7db47c"
+    "version": "3000.17.20",
+    "url": "https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-x86_64-unknown-linux.tar.gz",
+    "sha256": "a78743a1469192f4d747a6bda4b20781b86d1c7820a4f85012eccb0e11edec18"
   }
 }
