@@ -49,9 +49,9 @@ credential is stored privately and shared with each agent runtime.
 To use your own images, pass `--buzz-image` and `--runtime-image`. For an unbundled
 Hermes base with the ACP adapter and `buzz` CLI, use `--hermes-image`
 instead; this explicitly enables the local compatibility build. Harness images
-for `pi`, `codex`, and `devin` agents can be recorded at init time with
-`--pi-image`, `--codex-image`, and `--devin-image` (references are stored
-without pulling); add `--pull-harnesses pi,codex,devin` to pull and verify them
+for `pi`, `codex`, `devin` and `opencode` agents can be recorded at init time with
+`--pi-image`, `--codex-image`, `--devin-image` and `--opencode-image` (references are stored
+without pulling); add `--pull-harnesses pi,codex,devin,opencode` to pull and verify them
 up front. Existing
 installations keep their saved images when resumed. Image source pins, publishing,
 and release validation are documented in [packaging/README.md](packaging/README.md).
@@ -245,7 +245,7 @@ Inspect Buzz before authorizing another invite ID.
 Every agent — COA included — runs upstream `buzz-acp` as its Buzz gateway,
 driving an ACP agent inside the same isolated worker container: `hermes-acp` for
 Hermes, `pi-acp` for `pi`, `codex-acp` for `codex` (the adapter ships the Codex
-runtime), and `devin acp` for `devin`. The gateway dispatches a turn on @mention
+runtime), `opencode acp` for `opencode` and `devin acp` for `devin`. The gateway dispatches a turn on @mention
 (a `p` tag), keeps one session per channel, and runs tool calls under ACP
 `bypass-permissions` — the container is the isolation boundary, and there is no
 per-command approval prompt. Agents post their own replies with
@@ -254,7 +254,8 @@ office without a mention (a buzz-acp rules file).
 
 Ordinary worker agents can run on a harness other than Hermes: `pi`
 (`ghcr.io/tengso/triflection-team-builder/pi`), `codex`
-(`ghcr.io/tengso/triflection-team-builder/codex`, the OpenAI Codex CLI), or
+(`ghcr.io/tengso/triflection-team-builder/codex`, the OpenAI Codex CLI),
+`opencode` (`ghcr.io/tengso/triflection-team-builder/opencode`), or
 `devin` (`ghcr.io/tengso/triflection-team-builder/devin`, the Devin CLI). COA
 itself always runs on Hermes, and an agent's harness cannot be changed after
 creation — archive the agent and create a new one.
@@ -270,9 +271,20 @@ with `harness_credential devin-account` — the key value never reaches chat or
 the dashboard.
 
 Harness images are pulled lazily by the manager on first use, or explicitly with
-`team-builder init --pull-harnesses pi,codex,devin` (or the `--pi-image`,
-`--codex-image`, `--devin-image` flags) and
+`team-builder init --pull-harnesses pi,codex,devin,opencode` (or the `--pi-image`,
+`--codex-image`, `--devin-image`, `--opencode-image` flags) and
 `team-builder upgrade --harness NAME --image REF`.
+
+OpenCode requires a 0.9.0 or newer CLI and manager. Upgrade the manager before
+installing the worker image. Ask COA to “Create Cody in Engineering using the
+opencode harness”. Use the team's provider and a tool-capable Chat Completions
+model (including custom gateways such as Bifrost). Model IDs containing slashes
+are preserved. No separate OpenCode login or harness credential is needed.
+Managed skills go under `~/.agents/skills`. Workspaces persist across restarts;
+do not rely on resuming an in-flight ACP conversation. MCP assignments, release
+roles, deployment grants and community DM opt-in are not supported for OpenCode.
+Shell commands run unattended and can read the worker's own files and environment.
+Use trusted workspaces and narrowly scoped credentials.
 
 Provider mapping differs per harness: Hermes reads `config.yaml` providers, pi
 reads `models.json` (OpenRouter or a custom OpenAI-compatible chat-completions
@@ -309,7 +321,7 @@ which is refused while workers still run a pre-0.7.0 runtime): all agent
 containers are recreated on the new runtime, which interrupts detached app
 servers once. Earlier Hermes gateway sessions do not carry over; agents continue
 from the visible channel history. Per-command `/approve` prompts no longer exist.
-The pi, codex and devin images published with the release are recorded for lazy
+The pi, codex, devin and opencode images published with the release are recorded for lazy
 use on first agent start.
 The command updates the manager and running agents, preserving identities, workspaces,
 channels, and infrastructure volumes. It saves the previous Compose/config files under
@@ -317,7 +329,7 @@ channels, and infrastructure volumes. It saves the previous Compose/config files
 to resume with saved image pins. An interrupted upgrade can be retried with the same
 image. If readiness fails, inspect manager logs before retrying.
 `upgrade --harness NAME --image REF` instead installs a harness image (`pi`,
-`codex`, or `devin`) for agents on that runtime; it records the resolved image
+`codex`, `opencode` or `devin`) for agents on that runtime; it records the resolved image
 in `config.json` and restarts the manager so running agents pick it up.
 
 `upgrade` does not replace the Buzz relay image or change community addresses.

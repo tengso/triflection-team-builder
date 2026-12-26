@@ -185,9 +185,10 @@ def real_launch(manager, monkeypatch):
     monkeypatch.setattr(manager, "launch", manager.__class__.launch.__get__(manager))
 
 
-def test_codex_agent_uses_harness_image_and_bundle(manager, monkeypatch):
+@pytest.mark.parametrize("harness", ["codex", "opencode"])
+def test_coding_agent_uses_harness_image_and_bundle(manager, monkeypatch, harness):
     real_launch(manager, monkeypatch)
-    manager.config["images"] = {"codex": "codex-image"}
+    manager.config["images"] = {harness: f"{harness}-image"}
     ops = [
         {"action": "create_channel", "id": "dev", "name": "Development"},
         {
@@ -196,23 +197,30 @@ def test_codex_agent_uses_harness_image_and_bundle(manager, monkeypatch):
             "name": "Coder",
             "instructions": "Write code",
             "channels": ["dev"],
-            "harness": "codex",
+            "harness": harness,
         },
     ]
     assert manager.execute(message(manager, "harness-1"), ops)["state"] == "complete"
     name = manager.name(manager.resource("coder", "agent"))
     spec = manager.docker.specs[name]
-    assert spec["Image"] == "codex-image"
+    assert spec["Image"] == f"{harness}-image"
     assert spec["Entrypoint"] == ["/opt/team-builder/.venv/bin/team-builder-worker"]
-    assert "TEAM_BUILDER_HARNESS=codex" in spec["Env"]
+    assert f"TEAM_BUILDER_HARNESS={harness}" in spec["Env"]
     assert spec["HostConfig"]["Binds"][1].endswith(":/home/agent")
     managed = manager.root / "agents/coder/managed"
-    assert json.loads((managed / "harness.json").read_text())["harness"] == "codex"
+    assert json.loads((managed / "harness.json").read_text())["harness"] == harness
     manifest = json.loads((managed / "manifest.json").read_text())
     assert "harness.json" in manifest
     env = json.loads((managed / "env.json").read_text())
     assert env["OPENROUTER_API_KEY"] == "model-secret"
     assert "WINDSURF_API_KEY" not in env
+    if harness == "opencode":
+        from team_builder.release_changes import release_agent
+
+        with pytest.raises(ValueError, match="cannot become release agents"):
+            release_agent(manager.deployments, "coder", True)
+        assert not manager.resource("coder", "agent").get("release_agent")
+        assert "BUZZ_ACP_COMMUNITY_DM_RELAY" not in env
     assert json.loads((managed / "config.yaml").read_text()) == {}
 
 

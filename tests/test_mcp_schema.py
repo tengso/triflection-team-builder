@@ -72,7 +72,7 @@ def test_project_operations_are_visible_and_serialized_in_mcp(monkeypatch):
 
 def test_harness_schema_and_validation():
     schema = json.dumps(CreateAgent.model_json_schema())
-    for harness in ("hermes", "pi", "codex", "devin"):
+    for harness in ("hermes", "pi", "codex", "devin", "opencode"):
         assert harness in schema
     assert "harness_credential" in schema
     with pytest.raises(ValidationError, match="harness_credential is required"):

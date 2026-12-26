@@ -24,6 +24,13 @@
     "version": "1.12.0",
     "package": "@agentclientprotocol/codex-acp"
   },
+  "opencode": {
+    "version": "2.6.7",
+    "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-x64.tar.gz",
+    "sha256": "528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217",
+    "license_url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/LICENSE",
+    "license_sha256": "625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b"
+  },
   "devin": {
     "version": "3000.17.20",
     "url": "https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-x86_64-unknown-linux.tar.gz",

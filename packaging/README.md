@@ -14,6 +14,7 @@ includes an installer wheel and an `images.json` manifest with the build commit.
 | `ghcr.io/tengso/triflection-team-builder/pi` | Pi CLI, `pi-acp` ACP adapter, `buzz-acp`, Buzz CLI, and the Team Builder worker |
 | `ghcr.io/tengso/triflection-team-builder/codex` | `@agentclientprotocol/codex-acp` (which bundles the Codex runtime), `buzz-acp`, Buzz CLI, and the Team Builder worker |
 | `ghcr.io/tengso/triflection-team-builder/devin` | Devin CLI, `buzz-acp`, Buzz CLI, and the Team Builder worker |
+| `ghcr.io/tengso/triflection-team-builder/opencode` | OpenCode 2.6.7 with native ACP, `buzz-acp`, Buzz CLI, and the Team Builder worker |
 
 The initial platform is `linux/amd64`. Both images contain source revision labels,
 upstream license files, and source provenance JSON under `/usr/share/team-builder`.
@@ -25,7 +26,7 @@ builder code. All agents and the manager use the same Hermes runtime image.
 Run the **Publish images** workflow with a new semantic version:
 
 ```sh
-gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.8.19
+gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.0
 ```
 
 The workflow downloads the exact upstream commits in `sources.json`, applies the

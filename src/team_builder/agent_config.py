@@ -173,8 +173,8 @@ def configure(manager, identifier, expected_revision, value, source="coa"):
                 raise ValueError("Unknown catalog assignment")
     from .runtime import harness_of
 
-    if harness_of(agent) == "pi" and value["mcp"]:
-        raise ValueError("pi agents do not support MCP connections")
+    if harness_of(agent) in ("pi", "opencode") and value["mcp"]:
+        raise ValueError(f"{harness_of(agent)} agents do not support MCP connections")
     before = settings(manager, agent)
     if before == value:
         return {"revision": revision, "status": "unchanged"}
