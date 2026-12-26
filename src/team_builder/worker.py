@@ -66,6 +66,8 @@ def process_start_time(pid):
 
 def config(managed):
     values = dict(os.environ)
+    # Only the manager may grant community access, never an image-wide flag.
+    values.pop("BUZZ_ACP_COMMUNITY_DM_RELAY", None)
     values.update(
         {
             key: str(value)

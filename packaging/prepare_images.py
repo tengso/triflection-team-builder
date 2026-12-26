@@ -76,6 +76,11 @@ def main():
             source["internal_relay_patch_sha256"] = hashlib.sha256(
                 internal_patch.read_bytes()
             ).hexdigest()
+            dm_patch = root / "packaging/patches/buzz-community-dm.patch"
+            apply_source_patch(destination, dm_patch)
+            source["community_dm_patch_sha256"] = hashlib.sha256(
+                dm_patch.read_bytes()
+            ).hexdigest()
         else:
             copy_builder(root, destination)
         (destination / ".dockerignore").write_text(

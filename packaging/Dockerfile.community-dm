@@ -1,0 +1,4 @@
+FROM ghcr.io/tengso/triflection-team-builder/hermes@sha256:0f63433ffab8ab04124a7ae1702ec14963c6aec37f0074dab6fe90925c79f406
+COPY --chmod=755 buzz-acp /usr/local/bin/buzz-acp
+COPY src/team_builder/runtime.py src/team_builder/dm_policy.py src/team_builder/worker.py /opt/hermes/.venv/lib/python3.12/site-packages/team_builder/
+RUN buzz-acp --help >/dev/null && /opt/hermes/.venv/bin/python -c "from team_builder.dm_policy import approved_relay; from team_builder.runtime import write_agent_files"

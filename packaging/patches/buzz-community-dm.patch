@@ -1,0 +1,321 @@
+diff --git a/crates/buzz-acp/src/community_dm.rs b/crates/buzz-acp/src/community_dm.rs
+new file mode 100644
+index 0000000..5458d9b
+--- /dev/null
++++ b/crates/buzz-acp/src/community_dm.rs
+@@ -0,0 +1,216 @@
++//! Opt-in admission of current community members in verified two-party DMs.
++use crate::relay::{BuzzEvent, RestClient};
++use nostr::Event;
++use serde_json::json;
++use std::time::Duration;
++
++fn tags<'a>(event: &'a Event, name: &'a str) -> impl Iterator<Item = &'a [String]> {
++    event
++        .tags
++        .iter()
++        .map(|tag| tag.as_slice())
++        .filter(move |tag| tag.first().is_some_and(|s| s == name))
++}
++
++fn exact(event: &Event, name: &str, value: &str) -> bool {
++    let mut iter = tags(event, name);
++    iter.next()
++        .is_some_and(|row| row.len() == 2 && row[1] == value)
++        && iter.next().is_none()
++}
++
++fn eligible_message(msg: &BuzzEvent, agent: &str, authority: &str) -> bool {
++    let e = &msg.event;
++    e.kind.as_u16() == 9
++        && e.pubkey.to_hex() != agent
++        && e.pubkey.to_hex() != authority
++        && exact(e, "h", &msg.channel_id.to_string())
++        && exact(e, "p", agent)
++        && !matches!(e.content.trim(), "!shutdown" | "!cancel" | "!rotate")
++        && tags(e, "buzz:workflow").next().is_none()
++        && e.verify().is_ok()
++}
++
++fn confirms(records: &[Event], authority: &str, id: &str, agent: &str, sender: &str) -> bool {
++    if records.len() != 3
++        || records
++            .iter()
++            .any(|e| e.pubkey.to_hex() != authority || e.verify().is_err())
++    {
++        return false;
++    }
++    let record = |kind| records.iter().find(|e| e.kind.as_u16() == kind);
++    let (Some(roster), Some(meta), Some(members)) = (record(13534), record(39000), record(39002))
++    else {
++        return false;
++    };
++    let current = |key: &str| {
++        tags(roster, "member").any(|t| {
++            t.len() == 3 && t[1] == key && matches!(t[2].as_str(), "owner" | "admin" | "member")
++        })
++    };
++    let pair = |e: &Event| {
++        tags(e, "p").count() == 2
++            && [agent, sender]
++                .into_iter()
++                .all(|key| tags(e, "p").any(|t| t.get(1).is_some_and(|p| p == key)))
++    };
++    agent != sender
++        && current(agent)
++        && current(sender)
++        && exact(meta, "d", id)
++        && exact(members, "d", id)
++        && exact(meta, "t", "dm")
++        && tags(meta, "private").next().is_some()
++        && tags(meta, "hidden").next().is_some()
++        && tags(meta, "archived").next().is_none()
++        && pair(meta)
++        && pair(members)
++}
++
++pub(crate) async fn admits(
++    client: &RestClient,
++    authority: &str,
++    agent: &str,
++    msg: &BuzzEvent,
++) -> bool {
++    if !eligible_message(msg, agent, authority) {
++        return false;
++    }
++    let id = msg.channel_id.to_string();
++    let filters = [
++        json!({"kinds":[13534],"authors":[authority],"limit":1}),
++        json!({"kinds":[39000,39002],"authors":[authority],"#d":[id],"limit":2,"consistency":"strong"}),
++    ];
++    let Ok(Ok(data)) =
++        tokio::time::timeout(Duration::from_secs(5), client.query_raw(&filters)).await
++    else {
++        tracing::warn!("community DM membership unavailable");
++        return false;
++    };
++    let Ok(events) = serde_json::from_value::<Vec<Event>>(data) else {
++        return false;
++    };
++    confirms(&events, authority, &id, agent, &msg.event.pubkey.to_hex())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use nostr::{EventBuilder, Keys, Kind, Tag};
++    use uuid::Uuid;
++
++    fn signed(key: &Keys, kind: u16, body: &str, rows: &[&[&str]]) -> Event {
++        EventBuilder::new(Kind::Custom(kind), body)
++            .tags(
++                rows.iter()
++                    .map(|row| Tag::parse(row.iter().copied()).unwrap()),
++            )
++            .sign_with_keys(key)
++            .unwrap()
++    }
++
++    #[test]
++    fn signed_roster_and_exact_dm_required() {
++        let relay = Keys::generate();
++        let authority = relay.public_key().to_hex();
++        let a = Keys::generate().public_key().to_hex();
++        let b = Keys::generate().public_key().to_hex();
++        let other = Keys::generate().public_key().to_hex();
++        let id = Uuid::new_v4().to_string();
++        let record = |kind, rows: &[&[&str]]| signed(&relay, kind, "", rows);
++        let valid = [
++            record(
++                13534,
++                &[&["member", &a, "member"], &["member", &b, "member"]],
++            ),
++            record(
++                39000,
++                &[
++                    &["d", &id],
++                    &["t", "dm"],
++                    &["private"],
++                    &["hidden"],
++                    &["p", &a],
++                    &["p", &b],
++                ],
++            ),
++            record(39002, &[&["d", &id], &["p", &a], &["p", &b]]),
++        ];
++        let check = |events: &[Event]| confirms(events, &authority, &id, &a, &b);
++        assert!(check(&valid));
++        assert!(!check(&valid[..2]));
++        assert!(!confirms(&valid, &a, &id, &a, &b));
++        assert!(!confirms(&valid, &authority, "other", &a, &b));
++        let group = record(
++            39002,
++            &[&["d", &id], &["p", &a], &["p", &b], &["p", &other]],
++        );
++        assert_eq!(tags(&group, "p").count(), 3);
++        for (i, wrong) in [
++            (0, record(13534, &[&["member", &a, "member"]])),
++            (0, record(13534, &[&["member", &b, "owner"]])),
++            (
++                1,
++                record(
++                    39000,
++                    &[
++                        &["d", &id],
++                        &["t", "stream"],
++                        &["private"],
++                        &["hidden"],
++                        &["p", &a],
++                        &["p", &b],
++                    ],
++                ),
++            ),
++            (2, group),
++            (2, record(39002, &[&["d", &id], &["p", &a], &["p", &other]])),
++        ] {
++            let mut events = valid.clone();
++            events[i] = wrong;
++            assert!(!check(&events));
++        }
++        let mut altered = valid.clone();
++        altered[0].content.push('x');
++        assert!(!check(&altered));
++    }
++
++    #[test]
++    fn only_member_messages_not_controls_or_workflows() {
++        let sender = Keys::generate();
++        let agent = Keys::generate().public_key().to_hex();
++        let relay = Keys::generate().public_key().to_hex();
++        let channel_id = Uuid::new_v4();
++        let id = channel_id.to_string();
++        let test = |event| {
++            eligible_message(
++                &BuzzEvent {
++                    event,
++                    channel_id,
++                    connection_generation: 0,
++                },
++                &agent,
++                &relay,
++            )
++        };
++        let tags: &[&[&str]] = &[&["h", &id], &["p", &agent]];
++        assert!(test(signed(&sender, 9, "hello", tags)));
++        for cmd in ["!shutdown", "!cancel", "!rotate"] {
++            assert!(!test(signed(&sender, 9, cmd, tags)));
++        }
++        assert!(!test(signed(&sender, 7, "hello", tags)));
++        assert!(!test(signed(
++            &sender,
++            9,
++            "hello",
++            &[&["h", &id], &["p", &agent], &["buzz:workflow", "true"]]
++        )));
++        assert!(!test(signed(
++            &sender,
++            9,
++            "hello",
++            &[&["h", "elsewhere"], &["p", &agent]]
++        )));
++    }
++}
+diff --git a/crates/buzz-acp/src/lib.rs b/crates/buzz-acp/src/lib.rs
+index cc2952a..a5047df 100644
+--- a/crates/buzz-acp/src/lib.rs
++++ b/crates/buzz-acp/src/lib.rs
+@@ -1,6 +1,7 @@
+ #![deny(unsafe_code)]
+ 
+ mod acp;
++mod community_dm;
+ mod config;
+ mod engram_fetch;
+ mod filter;
+@@ -416,6 +417,7 @@ mod inbound_author_gate {
+     }
+ 
+     pub(crate) struct InboundAuthorGate {
++        community_dm_relay: Option<String>,
+         agent_pubkey_hex: String,
+         relay_self: Option<String>,
+         // None means no authoritative NIP-11 result yet, including at startup.
+@@ -435,12 +437,18 @@ mod inbound_author_gate {
+         ) -> Self {
+             let (relay_self, completed) = refresh_relay_self(rest_client, None, context).await;
+             Self {
++                community_dm_relay: None,
+                 agent_pubkey_hex: agent_pubkey_hex.to_string(),
+                 relay_self,
+                 refreshed_generation: completed.then_some(0),
+             }
+         }
+ 
++        pub(crate) fn with_community_dm(mut self, relay: Option<String>) -> Self {
++            self.community_dm_relay = relay;
++            self
++        }
++
+         /// Whether delegated workflow attribution is currently available.
+         ///
+         /// Test-only: production code never branches on this.
+@@ -484,15 +492,39 @@ mod inbound_author_gate {
+                 }
+             }
+             let is_dm = is_dm_channel(buzz_event.channel_id, channel_info).await;
+-            self.evaluate_with_channel_trust(
+-                &buzz_event.event,
+-                respond_to,
+-                allowlist,
+-                is_dm,
+-                owner_cache,
+-                rest_client,
+-            )
+-            .await
++            let mut decision = self
++                .evaluate_with_channel_trust(
++                    &buzz_event.event,
++                    respond_to,
++                    allowlist,
++                    is_dm,
++                    owner_cache,
++                    rest_client,
++                )
++                .await;
++            // Community membership expands ordinary DM delivery only. It does
++            // not change owner attribution, listener rules or command rights.
++            if !decision.allowed
++                && is_dm
++                && *respond_to == RespondTo::Anyone
++                && self.refreshed_generation == Some(buzz_event.connection_generation)
++                && decision.effective_author == buzz_event.event.pubkey.to_hex()
++            {
++                if let Some(key) = self
++                    .community_dm_relay
++                    .as_deref()
++                    .filter(|key| Some(*key) == self.relay_self.as_deref())
++                {
++                    decision.allowed = crate::community_dm::admits(
++                        rest_client,
++                        key,
++                        &self.agent_pubkey_hex,
++                        buzz_event,
++                    )
++                    .await;
++                }
++            }
++            decision
+         }
+ 
+         async fn evaluate_with_channel_trust(
+@@ -2629,7 +2661,9 @@ async fn tokio_main() -> Result<()> {
+ 
+     let relay_rest_client = relay.rest_client();
+     let mut author_gate_ctx =
+-        InboundAuthorGate::connect(&relay_rest_client, &pubkey_hex, "startup").await;
++        InboundAuthorGate::connect(&relay_rest_client, &pubkey_hex, "startup")
++            .await
++            .with_community_dm(std::env::var("BUZZ_ACP_COMMUNITY_DM_RELAY").ok());
+ 
+     relay
+         .subscribe_membership_notifications()
