@@ -2,10 +2,10 @@
 
 Repository: https://github.com/tengso/triflection-team-builder
 
-Release `0.8.19` is public and supports anonymous pulls, including the `pi`,
-`codex` and `devin` runtime images. The installer pins the
-verified image digests in `src/team_builder/resources/images.json`. The release
-includes an installer wheel and an `images.json` manifest with the build commit.
+The [0.9.0 image build](https://github.com/tengso/triflection-team-builder/actions/runs/51924276033)
+published six Linux amd64 images. The installer pins the verified image digests
+in `src/team_builder/resources/images.json`. The workflow artifact
+`images-0.9.0` records the source commit and image digests.
 
 | Image | Contents |
 | --- | --- |
