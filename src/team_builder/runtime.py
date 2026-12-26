@@ -465,10 +465,9 @@ def _write_agent_files(root, config, secrets, agent):
     from .proxy import environment as proxy_environment
 
     env.update(proxy_environment(root, config))
-    from .dm_policy import approved_relay
+    from .dm_policy import dm_environment
 
-    if relay := approved_relay(root, config, agent):
-        env["BUZZ_ACP_COMMUNITY_DM_RELAY"] = relay
+    env.update(dm_environment(root, config, agent))
     harness = harness_of(agent)
     names = [
         "config.yaml",

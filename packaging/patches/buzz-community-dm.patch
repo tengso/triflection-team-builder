@@ -1,14 +1,50 @@
 diff --git a/crates/buzz-acp/src/community_dm.rs b/crates/buzz-acp/src/community_dm.rs
 new file mode 100644
-index 0000000..5458d9b
+index 0000000..1b856c8
 --- /dev/null
 +++ b/crates/buzz-acp/src/community_dm.rs
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,274 @@
 +//! Opt-in admission of current community members in verified two-party DMs.
 +use crate::relay::{BuzzEvent, RestClient};
 +use nostr::Event;
 +use serde_json::json;
 +use std::time::Duration;
++
++// A separate setting prevents older binaries from treating a narrow grant as
++// community-wide. Malformed or conflicting grants must fail closed.
++pub(crate) enum Grant {
++    Community(String),
++    TeamOwner { relay: String, owner: String },
++}
++
++impl Grant {
++    pub(crate) fn parse(community: Option<String>, team: Option<String>) -> Option<Self> {
++        let key = |s: &str| {
++            s.len() == 64
++                && s.bytes()
++                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
++        };
++        match (community, team) {
++            (Some(relay), None) if key(&relay) => Some(Self::Community(relay)),
++            (None, Some(pair)) => {
++                let (relay, owner) = pair.split_once(':')?;
++                (key(relay) && key(owner) && relay != owner).then(|| Self::TeamOwner {
++                    relay: relay.into(),
++                    owner: owner.into(),
++                })
++            }
++            _ => None,
++        }
++    }
++
++    pub(crate) fn relay_for(&self, sender: &str) -> Option<&str> {
++        match self {
++            Self::Community(relay) => Some(relay),
++            Self::TeamOwner { relay, owner } if owner == sender => Some(relay),
++            _ => None,
++        }
++    }
++}
 +
 +fn tags<'a>(event: &'a Event, name: &'a str) -> impl Iterator<Item = &'a [String]> {
 +    event
@@ -105,6 +141,28 @@ index 0000000..5458d9b
 +    use super::*;
 +    use nostr::{EventBuilder, Keys, Kind, Tag};
 +    use uuid::Uuid;
++
++    #[test]
++    fn team_owner_never_falls_back_to_community() {
++        let relay = "a".repeat(64);
++        let owner = "b".repeat(64);
++        let other = "c".repeat(64);
++        let pair = format!("{relay}:{owner}");
++        let grant = Grant::parse(None, Some(pair.clone())).unwrap();
++        assert_eq!(grant.relay_for(&owner), Some(relay.as_str()));
++        assert_eq!(grant.relay_for(&other), None);
++        assert!(Grant::parse(Some(relay.clone()), Some(pair)).is_none());
++        assert!(Grant::parse(None, None).is_none());
++        assert!(Grant::parse(None, Some(format!("{relay}:"))).is_none());
++        assert!(Grant::parse(None, Some(format!("{relay}:{relay}"))).is_none());
++        assert!(Grant::parse(None, Some(format!("{relay}:{owner}:extra"))).is_none());
++        assert_eq!(
++            Grant::parse(Some(relay.clone()), None)
++                .unwrap()
++                .relay_for(&other),
++            Some(relay.as_str())
++        );
++    }
 +
 +    fn signed(key: &Keys, kind: u16, body: &str, rows: &[&[&str]]) -> Event {
 +        EventBuilder::new(Kind::Custom(kind), body)
@@ -221,7 +279,7 @@ index 0000000..5458d9b
 +    }
 +}
 diff --git a/crates/buzz-acp/src/lib.rs b/crates/buzz-acp/src/lib.rs
-index cc2952a..a5047df 100644
+index cc2952a..da2f816 100644
 --- a/crates/buzz-acp/src/lib.rs
 +++ b/crates/buzz-acp/src/lib.rs
 @@ -1,6 +1,7 @@
@@ -236,7 +294,7 @@ index cc2952a..a5047df 100644
      }
  
      pub(crate) struct InboundAuthorGate {
-+        community_dm_relay: Option<String>,
++        dm_grant: Option<crate::community_dm::Grant>,
          agent_pubkey_hex: String,
          relay_self: Option<String>,
          // None means no authoritative NIP-11 result yet, including at startup.
@@ -244,22 +302,22 @@ index cc2952a..a5047df 100644
          ) -> Self {
              let (relay_self, completed) = refresh_relay_self(rest_client, None, context).await;
              Self {
-+                community_dm_relay: None,
++                dm_grant: None,
                  agent_pubkey_hex: agent_pubkey_hex.to_string(),
                  relay_self,
                  refreshed_generation: completed.then_some(0),
              }
          }
  
-+        pub(crate) fn with_community_dm(mut self, relay: Option<String>) -> Self {
-+            self.community_dm_relay = relay;
++        pub(crate) fn with_dm_grant(mut self, grant: Option<crate::community_dm::Grant>) -> Self {
++            self.dm_grant = grant;
 +            self
 +        }
 +
          /// Whether delegated workflow attribution is currently available.
          ///
          /// Test-only: production code never branches on this.
-@@ -484,15 +492,39 @@ mod inbound_author_gate {
+@@ -484,15 +492,40 @@ mod inbound_author_gate {
                  }
              }
              let is_dm = is_dm_channel(buzz_event.channel_id, channel_info).await;
@@ -291,8 +349,9 @@ index cc2952a..a5047df 100644
 +                && decision.effective_author == buzz_event.event.pubkey.to_hex()
 +            {
 +                if let Some(key) = self
-+                    .community_dm_relay
-+                    .as_deref()
++                    .dm_grant
++                    .as_ref()
++                    .and_then(|grant| grant.relay_for(&decision.effective_author))
 +                    .filter(|key| Some(*key) == self.relay_self.as_deref())
 +                {
 +                    decision.allowed = crate::community_dm::admits(
@@ -308,14 +367,17 @@ index cc2952a..a5047df 100644
          }
  
          async fn evaluate_with_channel_trust(
-@@ -2629,7 +2661,9 @@ async fn tokio_main() -> Result<()> {
+@@ -2629,7 +2662,12 @@ async fn tokio_main() -> Result<()> {
  
      let relay_rest_client = relay.rest_client();
      let mut author_gate_ctx =
 -        InboundAuthorGate::connect(&relay_rest_client, &pubkey_hex, "startup").await;
 +        InboundAuthorGate::connect(&relay_rest_client, &pubkey_hex, "startup")
 +            .await
-+            .with_community_dm(std::env::var("BUZZ_ACP_COMMUNITY_DM_RELAY").ok());
++            .with_dm_grant(crate::community_dm::Grant::parse(
++                std::env::var("BUZZ_ACP_COMMUNITY_DM_RELAY").ok(),
++                std::env::var("BUZZ_ACP_TEAM_OWNER_DM").ok(),
++            ));
  
      relay
          .subscribe_membership_notifications()
