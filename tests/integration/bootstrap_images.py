@@ -52,7 +52,7 @@ def main():
     run("docker", "run", "--rm", "--entrypoint", "buzz-acp", hermes, "--help")
     harness_images = {
         name: os.environ.get(name.upper() + "_IMAGE")
-        for name in ("pi", "codex", "devin")
+        for name in ("pi", "codex", "devin", "opencode")
     }
     for name, image in harness_images.items():
         if not image:
@@ -84,8 +84,43 @@ def main():
             "import team_builder.worker, team_builder.harness_config",
         )
         run("docker", "run", "--rm", "--entrypoint", "buzz-acp", image, "--help")
-        adapter = {"pi": "pi-acp", "codex": "codex-acp", "devin": "devin"}[name]
+        adapter = {
+            "pi": "pi-acp",
+            "codex": "codex-acp",
+            "devin": "devin",
+            "opencode": "opencode",
+        }[name]
         run("docker", "run", "--rm", "--entrypoint", adapter, image, "--version")
+        if name == "opencode":
+            subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-i",
+                    "--network",
+                    "none",
+                    "--read-only",
+                    "--tmpfs",
+                    "/home/agent:uid=10000,gid=10000",
+                    "--tmpfs",
+                    "/tmp",
+                    "--tmpfs",
+                    "/work:uid=10000,gid=10000",
+                    "--cap-drop",
+                    "ALL",
+                    "--entrypoint",
+                    "timeout",
+                    image,
+                    "90",
+                    "python",
+                    "-",
+                ],
+                input=Path(__file__).with_name("opencode_smoke.py").read_text(),
+                text=True,
+                check=True,
+                timeout=120,
+            )
     with tempfile.TemporaryDirectory(prefix="team-builder-images-") as temp:
         directory = Path(temp)
         owner, provider = directory / "owner.key", directory / "provider.key"

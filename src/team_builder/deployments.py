@@ -208,6 +208,8 @@ class Deployments:
         self.get("app/" + self.key(application, environment))
         with self.manager.lock:
             item = self.manager.resource(agent, "agent")
+            if allowed and item.get("harness") == "opencode":
+                raise ValueError("OpenCode agents cannot receive deployment access")
             if item["state"] == "archived":
                 raise ValueError("Agent is archived")
             rights = set(item.get("deployments", []))

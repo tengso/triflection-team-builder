@@ -177,6 +177,8 @@ def release_agent(service, agent_id, enabled, technical_owner=None):
     manager = service.manager
     with manager.lock:
         item = manager.resource(agent_id, "agent")
+        if enabled and item.get("harness") == "opencode":
+            raise ValueError("OpenCode agents cannot become release agents")
         if item["state"] == "archived":
             raise ValueError("Agent is archived")
         item["release_agent"] = bool(enabled)

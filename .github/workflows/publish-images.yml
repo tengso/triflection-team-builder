@@ -55,7 +55,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Reject existing release tags
         run: |
-          for name in buzz hermes pi codex devin; do
+          for name in buzz hermes pi codex devin opencode; do
             if docker buildx imagetools inspect "$IMAGE_ROOT/$name:$VERSION" >/dev/null 2>&1; then
               echo "Image tag already exists: $name:$VERSION. Use a new version."
               exit 1
@@ -142,6 +142,23 @@ jobs:
           cache-to: type=gha,mode=max,scope=devin,ignore-error=true,timeout=2m
           provenance: mode=max
           sbom: true
+      - name: Build and publish opencode runtime
+        id: opencode
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .image-build/harness
+          file: packaging/Dockerfile.harness
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE_ROOT }}/opencode:build-${{ github.run_id }}-${{ github.run_attempt }}
+          build-args: |
+            SOURCE_REVISION=${{ github.sha }}
+            HARNESS=opencode
+            BUZZ_IMAGE=${{ env.IMAGE_ROOT }}/buzz@${{ steps.buzz.outputs.digest }}
+          cache-from: type=gha,scope=opencode
+          cache-to: type=gha,mode=max,scope=opencode,ignore-error=true,timeout=2m
+          provenance: mode=max
+          sbom: true
       - name: Verify published images and bootstrap
         env:
           EXERCISE_MANAGEMENT: "1"
@@ -151,6 +168,7 @@ jobs:
           PI_IMAGE: ${{ env.IMAGE_ROOT }}/pi@${{ steps.pi.outputs.digest }}
           CODEX_IMAGE: ${{ env.IMAGE_ROOT }}/codex@${{ steps.codex.outputs.digest }}
           DEVIN_IMAGE: ${{ env.IMAGE_ROOT }}/devin@${{ steps.devin.outputs.digest }}
+          OPENCODE_IMAGE: ${{ env.IMAGE_ROOT }}/opencode@${{ steps.opencode.outputs.digest }}
         run: python tests/integration/bootstrap_images.py
       - name: Promote verified images to release tags
         env:
@@ -159,12 +177,14 @@ jobs:
           PI_IMAGE: ${{ env.IMAGE_ROOT }}/pi@${{ steps.pi.outputs.digest }}
           CODEX_IMAGE: ${{ env.IMAGE_ROOT }}/codex@${{ steps.codex.outputs.digest }}
           DEVIN_IMAGE: ${{ env.IMAGE_ROOT }}/devin@${{ steps.devin.outputs.digest }}
+          OPENCODE_IMAGE: ${{ env.IMAGE_ROOT }}/opencode@${{ steps.opencode.outputs.digest }}
         run: |
           docker buildx imagetools create --tag "$IMAGE_ROOT/buzz:$VERSION" "$BUZZ_IMAGE"
           docker buildx imagetools create --tag "$IMAGE_ROOT/hermes:$VERSION" "$HERMES_IMAGE"
           docker buildx imagetools create --tag "$IMAGE_ROOT/pi:$VERSION" "$PI_IMAGE"
           docker buildx imagetools create --tag "$IMAGE_ROOT/codex:$VERSION" "$CODEX_IMAGE"
           docker buildx imagetools create --tag "$IMAGE_ROOT/devin:$VERSION" "$DEVIN_IMAGE"
+          docker buildx imagetools create --tag "$IMAGE_ROOT/opencode:$VERSION" "$OPENCODE_IMAGE"
       - name: Write immutable image manifest
         env:
           BUZZ_IMAGE: ${{ env.IMAGE_ROOT }}/buzz@${{ steps.buzz.outputs.digest }}
@@ -172,10 +192,11 @@ jobs:
           PI_IMAGE: ${{ env.IMAGE_ROOT }}/pi@${{ steps.pi.outputs.digest }}
           CODEX_IMAGE: ${{ env.IMAGE_ROOT }}/codex@${{ steps.codex.outputs.digest }}
           DEVIN_IMAGE: ${{ env.IMAGE_ROOT }}/devin@${{ steps.devin.outputs.digest }}
+          OPENCODE_IMAGE: ${{ env.IMAGE_ROOT }}/opencode@${{ steps.opencode.outputs.digest }}
         run: |
           python - <<'PY'
           import json, os
-          manifest = {k.lower(): os.environ[k] for k in ('VERSION', 'BUZZ_IMAGE', 'HERMES_IMAGE', 'PI_IMAGE', 'CODEX_IMAGE', 'DEVIN_IMAGE', 'GITHUB_SHA')}
+          manifest = {k.lower(): os.environ[k] for k in ('VERSION', 'BUZZ_IMAGE', 'HERMES_IMAGE', 'PI_IMAGE', 'CODEX_IMAGE', 'DEVIN_IMAGE', 'OPENCODE_IMAGE', 'GITHUB_SHA')}
           with open('images.json', 'w') as f:
               json.dump(manifest, f, indent=2)
               f.write('\n')

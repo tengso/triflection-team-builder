@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install one pinned harness ACP adapter (pi, codex, devin) inside the image.
+# Install one pinned harness ACP adapter inside the image.
 set -eu
 
 harness="$1"
@@ -41,6 +41,19 @@ resolved = nested.get('@openai/codex', {}).get('version') \
 open('/usr/share/team-builder/codex-runtime.txt', 'w').write(resolved + '\n')
 "
     cat /usr/share/team-builder/codex-runtime.txt
+    ;;
+opencode)
+    curl -fsSL --retry 3 "$(field opencode url)" -o /tmp/opencode.tar.gz
+    echo "$(field opencode sha256)  /tmp/opencode.tar.gz" | sha256sum -c -
+    tar -xzf /tmp/opencode.tar.gz -C /usr/local/bin opencode
+    rm /tmp/opencode.tar.gz
+    license=/usr/share/licenses/opencode/LICENSE
+    mkdir -p /usr/share/licenses/opencode /etc/opencode
+    curl -fsSL --retry 3 "$(field opencode license_url)" -o "$license"
+    echo "$(field opencode license_sha256)  $license" | sha256sum -c -
+    install -m 0644 /opt/team-builder/pkg/src/team_builder/resources/opencode.json /etc/opencode/opencode.json
+    opencode --version | grep -F "$(field opencode version)"
+    opencode acp --help >/dev/null
     ;;
 devin)
     curl -fsSL "$(field devin url)" -o /tmp/devin.tar.gz

@@ -34,6 +34,13 @@ HARNESSES = {
         "state": ".team-builder",
         "acp": ["codex-acp"],
     },
+    "opencode": {
+        "python": "/opt/team-builder/.venv/bin/python",
+        "worker": "/opt/team-builder/.venv/bin/team-builder-worker",
+        "home": "/home/agent",
+        "state": ".team-builder",
+        "acp": ["opencode", "acp"],
+    },
     "devin": {
         "python": "/opt/team-builder/.venv/bin/python",
         "worker": "/opt/team-builder/.venv/bin/team-builder-worker",
@@ -82,6 +89,8 @@ def image_for(config, agent):
 
 def render(config, secrets, agent):
     harness = harness_of(agent)
+    if harness == "opencode" and (release_agent(agent) or agent.get("mcp")):
+        raise ValueError("OpenCode agents do not support deployment or MCP grants")
     coa = agent["id"] == "coa"
     key_env = (
         "OPENROUTER_API_KEY" if config["provider"] == "openrouter" else "OPENAI_API_KEY"

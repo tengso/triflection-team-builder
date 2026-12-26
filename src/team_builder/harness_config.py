@@ -166,7 +166,47 @@ class Devin:
             )
 
 
-DRIVERS = {"pi": Pi(), "codex": Codex(), "devin": Devin()}
+class OpenCode:
+    name = "opencode"
+    config_path = Path(".config/opencode/opencode.json")
+    skills_root = Path(".agents/skills")
+    instructions_path = None
+
+    def write_config(self, config, home):
+        from .storage import private_write
+
+        if config.get("mcp_servers"):
+            raise ValueError("OpenCode agents do not support MCP connections")
+        endpoint = {
+            "custom": config.get("base_url"),
+            "openrouter": "https://openrouter.ai/api/v1",
+            "openai": "https://api.openai.com/v1",
+        }.get(config["provider"])
+        if not endpoint:
+            raise ValueError("OpenCode requires an OpenAI-compatible endpoint")
+        model = config["model"]
+        private_write(
+            home / self.config_path,
+            {
+                "model": "team/" + model,
+                "providers": {
+                    "team": {
+                        "name": "Team",
+                        "env": [config["key_env"]],
+                        "package": "@opencode/ai/providers/openai-compatible",
+                        "settings": {"baseURL": endpoint},
+                        "models": {model: {"name": model}},
+                    }
+                },
+                "permissions": [
+                    {"action": a, "resource": "*", "effect": "allow"}
+                    for a in ("shell", "edit", "read")
+                ],
+            },
+        )
+
+
+DRIVERS = {"pi": Pi(), "codex": Codex(), "devin": Devin(), "opencode": OpenCode()}
 
 
 def prepare(managed, env, state):

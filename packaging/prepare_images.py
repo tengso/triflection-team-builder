@@ -101,7 +101,10 @@ def prepare_harness(root, sources, output):
         )
     destination.mkdir()
     copy_builder(root, destination)
-    pins = {k: sources[k] for k in ("node", "pi", "pi_acp", "codex_acp", "devin")}
+    pins = {
+        k: sources[k]
+        for k in ("node", "pi", "pi_acp", "codex_acp", "devin", "opencode")
+    }
     (destination / "harness.json").write_text(json.dumps(pins, indent=2) + "\n")
     shutil.copy2(root / "packaging/install_harness.sh", destination)
     licenses = sorted(root.glob("LICENSE*")) + sorted(root.glob("NOTICE*"))
@@ -125,7 +128,9 @@ def prepare_harness(root, sources, output):
         + ", codex-acp "
         + pins["codex_acp"]["version"]
         + ", devin "
-        + pins["devin"]["version"],
+        + pins["devin"]["version"]
+        + ", opencode "
+        + pins["opencode"]["version"],
         flush=True,
     )
 
