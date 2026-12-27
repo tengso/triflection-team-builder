@@ -1,5 +1,8 @@
 # Operator-managed DM policies
 
+For current installations, use the [v0.9.1 operator runbook](../docs/runbooks/team-owner-dms-0.9.1.md).
+The compatibility build below is historical and is not needed for v0.9.1.
+
 The default `owner-only` retains Buzz's existing agent-owner and sibling
 rules. `team-owner` additionally admits ordinary, signed DMs from the
 configured team owner on Hermes or OpenCode. It does not transfer agent

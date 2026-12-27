@@ -300,6 +300,10 @@ start and delivery records as activity.
 
 ## Upgrade an existing installation
 
+For **v0.9.1**, follow the [upgrade, verification and rollback runbook](docs/runbooks/team-owner-dms-0.9.1.md).
+Installing the wheel alone does not update the relay or OpenCode workers.
+Team-owner DMs are an explicit operator opt-in, not an automatic permission change.
+
 Install the new wheel in the VM's virtual environment, then run `team-builder upgrade`.
 When managed instructions, configuration, or operation schemas change, updated
 bundles take effect on each agent's next gateway restart. After a restart the
