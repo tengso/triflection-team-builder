@@ -2,10 +2,10 @@
 
 Repository: https://github.com/tengso/triflection-team-builder
 
-The [0.9.0 image build](https://github.com/tengso/triflection-team-builder/actions/runs/51924276033)
+The [0.9.1 image build](https://github.com/tengso/triflection-team-builder/actions/runs/52032356015)
 published six Linux amd64 images. The installer pins the verified image digests
 in `src/team_builder/resources/images.json`. The workflow artifact
-`images-0.9.0` records the source commit and image digests.
+`images-0.9.1` records the source commit and image digests.
 
 | Image | Contents |
 | --- | --- |
@@ -16,17 +16,17 @@ in `src/team_builder/resources/images.json`. The workflow artifact
 | `ghcr.io/tengso/triflection-team-builder/devin` | Devin CLI, `buzz-acp`, Buzz CLI, and the Team Builder worker |
 | `ghcr.io/tengso/triflection-team-builder/opencode` | OpenCode 2.6.7 with native ACP, `buzz-acp`, Buzz CLI, and the Team Builder worker |
 
-The initial platform is `linux/amd64`. Both images contain source revision labels,
+The initial platform is `linux/amd64`. The images contain source revision labels,
 upstream license files, and source provenance JSON under `/usr/share/team-builder`.
 They contain no installation identities, workspaces, provider credentials, or old
-builder code. All agents and the manager use the same Hermes runtime image.
+builder code. The manager and Hermes agents share the Hermes runtime by default.
 
 ## Publish a release
 
 Run the **Publish images** workflow with a new semantic version:
 
 ```sh
-gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.0
+gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.1
 ```
 
 The workflow downloads the exact upstream commits in `sources.json`, applies the
