@@ -282,7 +282,9 @@ model (including custom gateways such as Bifrost). Model IDs containing slashes
 are preserved. No separate OpenCode login or harness credential is needed.
 Managed skills go under `~/.agents/skills`. Workspaces persist across restarts;
 do not rely on resuming an in-flight ACP conversation. MCP assignments, release
-roles, deployment grants and community DM opt-in are not supported for OpenCode.
+roles, deployment grants and community-wide DM opt-in are not supported for OpenCode.
+Starting in 0.9.1, operators can enable [team-owner DMs](packaging/community-dms.md)
+for OpenCode or Hermes without granting control commands or changing ownership.
 Shell commands run unattended and can read the worker's own files and environment.
 Use trusted workspaces and narrowly scoped credentials.
 
