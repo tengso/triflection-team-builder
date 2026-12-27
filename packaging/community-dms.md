@@ -1,4 +1,26 @@
-# Community DMs for Hermes
+# Operator-managed DM policies
+
+The default `owner-only` retains Buzz's existing agent-owner and sibling
+rules. `team-owner` additionally admits ordinary, signed DMs from the
+configured team owner on Hermes or OpenCode. It does not transfer agent
+ownership or confer control-command rights. The grant pins the agent ID,
+public key, harness, relay and human owner. A signed current roster and a
+matching private, hidden, two-party DM are still required. COA and release
+agents cannot opt in. `community` remains Hermes-only (legacy alias: `enable`).
+
+Use the matching manager and worker build. Older workers ignore the new
+setting rather than interpreting it as community-wide access. From the
+operator checkout, with STATE set to the installation state directory:
+
+    PYTHONPATH=src python -m team_builder.dm_policy "$STATE" team-owner ada
+    docker compose -f "$STATE/compose.yaml" restart manager
+
+Verify the worker reconciled and only the intended grant is present.
+Send a fresh DM from the team owner; previous messages are not replayed.
+Revoke with `owner-only ada` (legacy alias: `disable ada`) and reconcile
+again. Never set either grant in an image or an agent-editable file.
+
+## Community DMs for Hermes
 
 The browser change in buzz-app daf0527d discovers team identities and tags
 one-to-one messages. Discovery is not permission. The additional ACP path
