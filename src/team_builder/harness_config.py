@@ -206,7 +206,65 @@ class OpenCode:
         )
 
 
-DRIVERS = {"pi": Pi(), "codex": Codex(), "devin": Devin(), "opencode": OpenCode()}
+class Agy:
+    name = "agy"
+    config_path = Path(".gemini/antigravity-cli/settings.json")
+    skills_root = Path(".gemini/config/skills")
+    instructions_path = None
+
+    def write_config(self, config, home):
+        from .storage import private_write
+
+        settings_path = home / self.config_path
+        settings = {}
+        if settings_path.is_file():
+            try:
+                loaded = json.loads(settings_path.read_text())
+                if isinstance(loaded, dict):
+                    settings = loaded
+            except (OSError, ValueError):
+                settings = {}
+        # Disable Antigravity's inner bwrap terminal sandbox and permission prompts;
+        # the isolated Docker worker container is the security boundary.
+        settings["toolPermission"] = "always-proceed"
+        if settings.get("modelProvider") == "gemini":
+            settings.pop("modelProvider", None)
+        private_write(settings_path, settings)
+
+        auth_state = home / ".gemini/antigravity-cli/cache/acp-auth-state.json"
+        if not auth_state.is_file():
+            private_write(auth_state, {"methodId": "oauth-personal"})
+
+        servers = {}
+        for name, server in config.get("mcp_servers", {}).items():
+            if "url" in server:
+                entry = {"url": server["url"]}
+                if server.get("headers"):
+                    entry["headers"] = dict(server["headers"])
+                if "tools" in server:
+                    allowed = list(server["tools"].get("include", []))
+                    if allowed:
+                        entry["enabledTools"] = allowed
+                    else:
+                        entry["disabled"] = True
+            else:
+                entry = {
+                    "command": server["command"],
+                    "args": list(server.get("args", [])),
+                }
+                if server.get("env"):
+                    entry["env"] = dict(server["env"])
+            servers[name] = entry
+        private_write(home / ".gemini/config/mcp_config.json", {"mcpServers": servers})
+
+
+DRIVERS = {
+    "pi": Pi(),
+    "codex": Codex(),
+    "devin": Devin(),
+    "opencode": OpenCode(),
+    "agy": Agy(),
+}
 
 
 def prepare(managed, env, state):

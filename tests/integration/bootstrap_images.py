@@ -52,7 +52,7 @@ def main():
     run("docker", "run", "--rm", "--entrypoint", "buzz-acp", hermes, "--help")
     harness_images = {
         name: os.environ.get(name.upper() + "_IMAGE")
-        for name in ("pi", "codex", "devin", "opencode")
+        for name in ("pi", "codex", "devin", "opencode", "agy")
     }
     for name, image in harness_images.items():
         if not image:
@@ -89,9 +89,11 @@ def main():
             "codex": "codex-acp",
             "devin": "devin",
             "opencode": "opencode",
+            "agy": "agy",
         }[name]
         run("docker", "run", "--rm", "--entrypoint", adapter, image, "--version")
-        if name == "opencode":
+        if name in ("opencode", "agy"):
+            smoke_file = name + "_smoke.py"
             subprocess.run(
                 [
                     "docker",
@@ -116,7 +118,7 @@ def main():
                     "python",
                     "-",
                 ],
-                input=Path(__file__).with_name("opencode_smoke.py").read_text(),
+                input=Path(__file__).with_name(smoke_file).read_text(),
                 text=True,
                 check=True,
                 timeout=120,

@@ -7,8 +7,57 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
+
+
+class _StripCrossOriginAuth(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected and (
+            urllib.parse.urlsplit(req.full_url).hostname
+            != urllib.parse.urlsplit(newurl).hostname
+        ):
+            redirected.headers.pop("Authorization", None)
+            redirected.unredirected_hdrs.pop("Authorization", None)
+        return redirected
+
+
+def download_source(repository, revision, destination):
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        url = f"https://api.github.com/repos/{repository}/tarball/{revision}"
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "buzz-team-builder",
+        }
+    else:
+        url = f"https://codeload.github.com/{repository}/tar.gz/{revision}"
+        headers = {"User-Agent": "buzz-team-builder"}
+    opener = urllib.request.build_opener(_StripCrossOriginAuth)
+    for attempt in range(4):
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with (
+                opener.open(request, timeout=120) as response,
+                destination.open("wb") as file,
+            ):
+                shutil.copyfileobj(response, file)
+            return
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 502, 503, 504) or attempt == 3:
+                raise
+            retry_after = exc.headers.get("Retry-After")
+            delay = (
+                min(int(retry_after), 60)
+                if retry_after and retry_after.isdigit()
+                else 5 * (attempt + 1)
+            )
+            time.sleep(delay)
 
 
 def apply_source_patch(destination, patch):
@@ -50,12 +99,7 @@ def main():
             )
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp) / "source.tar.gz"
-            url = f"https://codeload.github.com/{source['repository']}/tar.gz/{source['revision']}"
-            with (
-                urllib.request.urlopen(url, timeout=120) as response,
-                archive.open("wb") as file,
-            ):
-                shutil.copyfileobj(response, file)
+            download_source(source["repository"], source["revision"], archive)
             with tarfile.open(archive) as tar:
                 tar.extractall(temp, filter="data")
             directories = [p for p in Path(temp).iterdir() if p.is_dir()]
@@ -103,7 +147,7 @@ def prepare_harness(root, sources, output):
     copy_builder(root, destination)
     pins = {
         k: sources[k]
-        for k in ("node", "pi", "pi_acp", "codex_acp", "devin", "opencode")
+        for k in ("node", "pi", "pi_acp", "codex_acp", "devin", "opencode", "agy")
     }
     (destination / "harness.json").write_text(json.dumps(pins, indent=2) + "\n")
     shutil.copy2(root / "packaging/install_harness.sh", destination)
@@ -130,7 +174,9 @@ def prepare_harness(root, sources, output):
         + ", devin "
         + pins["devin"]["version"]
         + ", opencode "
-        + pins["opencode"]["version"],
+        + pins["opencode"]["version"]
+        + ", agy "
+        + pins["agy"]["version"],
         flush=True,
     )
 

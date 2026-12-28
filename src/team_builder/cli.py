@@ -414,13 +414,13 @@ def initialize(root, args):
             for item in (getattr(args, "pull_harnesses", None) or "").split(",")
             if item
         }
-        unknown = pull - {"pi", "codex", "devin", "opencode"}
+        unknown = pull - {"pi", "codex", "devin", "opencode", "agy"}
         if unknown:
             raise ValueError(
-                "--pull-harnesses accepts only pi, codex, devin, opencode: "
+                "--pull-harnesses accepts only pi, codex, devin, opencode, agy: "
                 + ",".join(unknown)
             )
-        for harness in ("pi", "codex", "devin", "opencode"):
+        for harness in ("pi", "codex", "devin", "opencode", "agy"):
             reference = getattr(args, harness + "_image", None) or PUBLISHED_IMAGES.get(
                 harness
             )
@@ -762,7 +762,7 @@ def parser():
     upgrade.add_argument("--runtime-image", default=None)
     upgrade.add_argument(
         "--harness",
-        choices=("pi", "codex", "devin", "opencode"),
+        choices=("pi", "codex", "devin", "opencode", "agy"),
         help="Install a harness image instead of updating the Hermes runtime",
     )
     upgrade.add_argument(
@@ -840,6 +840,7 @@ def parser():
         "codex-image",
         "devin-image",
         "opencode-image",
+        "agy-image",
         "pull-harnesses",
         "mc-image",
     ):
