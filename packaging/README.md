@@ -61,7 +61,7 @@ docker build -f packaging/Dockerfile.hermes \
 docker build -f packaging/Dockerfile.harness \
   --build-arg HARNESS=pi --build-arg BUZZ_IMAGE=team-builder-buzz:local \
   -t team-builder-pi:local .image-build/harness
-# Repeat with HARNESS=codex / HARNESS=devin for those runtimes.
+# Repeat with HARNESS=codex / HARNESS=devin / HARNESS=opencode / HARNESS=agy for those runtimes.
 BUZZ_IMAGE=team-builder-buzz:local HERMES_IMAGE=team-builder-hermes:local \
   PI_IMAGE=team-builder-pi:local \
   python tests/integration/bootstrap_images.py
@@ -90,8 +90,52 @@ provide the `hermes-acp` adapter; the pi and codex images install the pinned npm
 adapters `pi-acp@0.0.33` and `@agentclientprotocol/codex-acp@1.12.0` (the codex
 adapter carries the `@openai/codex` runtime, whose resolved version is recorded
 in `/usr/share/team-builder/codex-runtime.txt`); the devin image uses
-`devin acp`. COA's unmentioned owner-office messages come from a `rules.toml`
+`devin acp`; the local `agy` image installs the pinned Linux `x86_64` Google
+Antigravity CLI (`agy`) verified by SHA-512 and runs `agy acp` behind the Team
+Builder ACP model/prompt bridge. COA's unmentioned owner-office messages come from a `rules.toml`
 subscription rendered into its bundle, not a source patch.
+
+## Antigravity CLI (`agy`) setup
+
+Google Antigravity CLI (`agy`) is proprietary software, so no `agy` runtime
+image is pushed to public GHCR. Starting in **0.9.2**, the published `hermes`
+manager image supports `agy`, so you only need to build the `agy` harness image
+locally on your Linux x86-64 host (reusing the published Buzz image—no local
+Rust build needed):
+
+```sh
+rm -rf .image-build && python packaging/prepare_images.py
+BUZZ=$(python -c "import json; print(json.load(open('src/team_builder/resources/images.json'))['buzz'])")
+REV=$(git rev-parse HEAD)
+docker build -f packaging/Dockerfile.harness \
+  --build-arg HARNESS=agy --build-arg BUZZ_IMAGE="$BUZZ" --build-arg SOURCE_REVISION="$REV" \
+  -t team-builder-agy:local .image-build/harness
+```
+
+Upgrade an existing installation to the 0.9.2+ wheel and register the local
+`agy` image (or pass `--agy-image team-builder-agy:local --pull-harnesses agy`
+to `team-builder init` on a fresh setup):
+
+```sh
+team-builder upgrade --manager-only
+team-builder upgrade --harness agy --image team-builder-agy:local
+```
+
+Ask COA to create an agent on the `agy` harness (default model
+`gemini-4-neon-high`, or specify any model ID from `agy models`), then complete
+the one-time Google OAuth sign-in inside the agent's container:
+
+```sh
+docker exec -it <project>-agent-<id> team-builder-worker agy-login
+```
+
+The login helper runs `agy login --no-browser` with file-backed token storage
+(`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`) and any configured agent HTTP proxy,
+persists OAuth refresh credentials under `/home/agent/.gemini`, and restarts the
+agent's gateway automatically. Check or clear sign-in state later with
+`docker exec <project>-agent-<id> agy login --status` or
+`docker exec <project>-agent-<id> agy logout`. Full operator walkthrough:
+[docs/agy-agent-guide.md](../docs/agy-agent-guide.md).
 
 ## MinIO dependency mirrors
 

@@ -310,6 +310,14 @@ def main():
         return
     if os.getuid() != 10000:
         raise SystemExit("Workers must run as UID 10000")
+    if sys.argv[1:] == ["agy-acp"]:
+        from .agy_acp import serve
+
+        raise SystemExit(serve())
+    if sys.argv[1:] == ["agy-login"]:
+        from .agy_acp import login
+
+        raise SystemExit(login())
     if sys.argv[1:] != ["gateway"]:
         from .worker_supervisor import supervise
 

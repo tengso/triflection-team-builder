@@ -48,9 +48,20 @@ HARNESSES = {
         "state": ".team-builder",
         "acp": ["devin", "acp"],
     },
+    "agy": {
+        "python": "/opt/team-builder/.venv/bin/python",
+        "worker": "/opt/team-builder/.venv/bin/team-builder-worker",
+        "home": "/home/agent",
+        "state": ".team-builder",
+        "acp": [
+            "/opt/team-builder/.venv/bin/team-builder-worker",
+            "agy-acp",
+        ],
+    },
 }
 
 
+AGY_DEFAULT_MODEL = "gemini-4-neon-high"
 DEPLOYMENT_SKILL = "team-deployments"
 RUNBOOK_SKILL = "team-release-runbook"
 RESERVED_SKILLS = {DEPLOYMENT_SKILL, RUNBOOK_SKILL}
@@ -63,6 +74,12 @@ def release_agent(agent):
 
 def harness_of(agent):
     return agent.get("harness", "hermes")
+
+
+def model_of(config, agent):
+    if harness_of(agent) == "agy":
+        return agent.get("model") or AGY_DEFAULT_MODEL
+    return agent.get("model") or config.get("model")
 
 
 def python_for(agent):
@@ -149,7 +166,7 @@ def render(config, secrets, agent):
         "harness": harness,
         "agent_id": agent["id"],
         "agent_name": agent["name"],
-        "model": agent.get("model") or config["model"],
+        "model": model_of(config, agent),
         "provider": config["provider"],
         "base_url": config.get("base_url"),
         "key_env": key_env,
@@ -166,13 +183,20 @@ def render(config, secrets, agent):
         "BUZZ_ACP_RESPOND_TO": "anyone",
         "BUZZ_ACP_PERMISSION_MODE": "bypass-permissions",
         "BUZZ_ACP_SESSION_POLICY": "channel",
-        **({key_env: secrets["provider_key"]} if harness != "devin" else {}),
+        **(
+            {key_env: secrets["provider_key"]}
+            if harness not in ("devin", "agy")
+            else {}
+        ),
     }
     if harness == "codex":
         env["CODEX_API_KEY"] = secrets["provider_key"]
         env["DEFAULT_AUTH_REQUEST"] = '{"methodId": "api-key"}'
         env["NO_BROWSER"] = "1"
         env["INITIAL_AGENT_MODE"] = "agent-full-access"
+    if harness == "agy":
+        env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1"
+        env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "1"
     if harness == "hermes":
         env["HERMES_ACP_SKIP_CONFIGURED_MCP"] = "0"
     if coa:
@@ -540,6 +564,14 @@ def start_agent(root, config, secrets, agent, docker):
                 ["HERMES_HOME=/home/hermes/.hermes"]
                 if harness["home"] == "/home/hermes"
                 else ["TEAM_BUILDER_HARNESS=" + harness_of(agent)]
+            ),
+            *(
+                [
+                    "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1",
+                    "AGY_CLI_DISABLE_AUTO_UPDATE=1",
+                ]
+                if harness_of(agent) == "agy"
+                else []
             ),
             "PYTHONDONTWRITEBYTECODE=1",
         ],

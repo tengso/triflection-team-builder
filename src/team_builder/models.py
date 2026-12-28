@@ -16,7 +16,7 @@ from .repositories import github_url
 
 Slug = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,47}$")]
 Name = Annotated[str, Field(min_length=1, max_length=120)]
-Harness = Literal["hermes", "pi", "codex", "devin", "opencode"]
+Harness = Literal["hermes", "pi", "codex", "devin", "opencode", "agy"]
 
 
 class Operation(BaseModel):
@@ -33,7 +33,7 @@ class CreateAgent(Operation):
     github_credential: Slug | None = None
     harness: Harness = Field(
         default="hermes",
-        description="Agent runtime: hermes (default), pi, codex, opencode, or devin. devin requires harness_credential naming a stored Devin account key.",
+        description="Agent runtime: hermes (default), pi, codex, opencode, devin, or agy. devin requires harness_credential naming a stored Devin account key; agy uses Google OAuth sign-in inside the container and defaults to gemini-4-neon-high.",
     )
     harness_credential: Slug | None = None
 

@@ -64,6 +64,16 @@ devin)
     rm -rf /tmp/devin.tar.gz /tmp/devin-cli
     devin --version
     ;;
+agy)
+    curl -fsSL --retry 3 "$(field agy url)" -o /tmp/agy.tar.gz
+    echo "$(field agy sha512)  /tmp/agy.tar.gz" | sha512sum -c -
+    mkdir -p /tmp/agy-cli
+    tar -xzf /tmp/agy.tar.gz -C /tmp/agy-cli antigravity
+    install -m 0755 /tmp/agy-cli/antigravity /usr/local/bin/agy
+    rm -rf /tmp/agy.tar.gz /tmp/agy-cli
+    agy --version | grep -Fx "$(field agy version)"
+    agy acp --help >/dev/null
+    ;;
 *)
     echo "Unknown harness: $harness" >&2
     exit 1

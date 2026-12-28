@@ -17,7 +17,7 @@ def grant(config, agent, mode="community"):
         return None
     keys = {"relay": config.get("relay"), "pubkey": agent.get("pubkey")}
     harness = harness_of(agent)
-    if mode == "team-owner" and harness in ("hermes", "opencode"):
+    if mode == "team-owner" and harness in ("hermes", "opencode", "agy"):
         keys["owner"] = config.get("owner")
         if keys["owner"] in (keys["relay"], keys["pubkey"]):
             return None
