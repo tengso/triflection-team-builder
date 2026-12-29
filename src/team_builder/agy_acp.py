@@ -1,9 +1,10 @@
-"""ACP stdio bridge and Google OAuth helper for the Antigravity CLI (agy).
+"""ACP stdio bridge, live progress sidecar, and Google OAuth helper for agy.
 
 agy acp initializes every new session to the account tier's default model and
 expects the ACP client to issue session/set_model for per-session overrides.
 This thin stdio wrapper forwards JSON-RPC transparently while applying the
-agent's configured model and full managed SOUL.md prompt on session creation.
+agent's configured model and full managed SOUL.md prompt on session creation,
+and mirrors live ACP plan/tool progress via the shared ProgressTracker.
 """
 
 import json
@@ -14,12 +15,37 @@ import sys
 import threading
 from pathlib import Path
 
+from .acp_progress import (
+    ProgressTracker,
+    _format_elapsed,
+    _launch,
+    _sanitize_label,
+    extract_turn_target,
+)
 from .runtime import AGY_DEFAULT_MODEL
+
+__all__ = [
+    "NON_INTERACTIVE_NOTE",
+    "PROXY_VARS",
+    "ProgressTracker",
+    "_format_elapsed",
+    "_sanitize_label",
+    "extract_turn_target",
+    "login",
+    "serve",
+]
 
 NON_INTERACTIVE_NOTE = (
     "\n\nYou run non-interactively inside a Buzz chat bridge: do not call "
     "ask_question or wait for interactive terminal input, never emit sidecar:// "
-    "links, and always deliver your reply with the buzz CLI (buzz messages send).\n"
+    "links, and always deliver your final reply with the buzz CLI (buzz messages "
+    "send). For multi-step or multi-minute tasks (such as PR implementation, PR "
+    "reviews, or test suites), call update_steps as you progress and give each "
+    "run_command a clear toolSummary: the worker bridge automatically mirrors "
+    "your checklist and active tool to your Buzz profile status (buzz users "
+    "set-status) and a single live-edited thread progress card (buzz messages "
+    "edit). You may also edit a previously sent message in place with buzz "
+    "messages edit --event <id> --content - when updating a status message.\n"
 )
 PROXY_VARS = (
     "HTTP_PROXY",
@@ -67,26 +93,6 @@ def _inject_prompt(params, prompt):
     return out
 
 
-def _launch(argv, env=None):
-    def child_setup():
-        try:
-            import ctypes
-
-            ctypes.CDLL("libc.so.6").prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
-        except (AttributeError, OSError):
-            pass
-
-    return subprocess.Popen(
-        argv,
-        env=env,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-        errors="replace",
-        preexec_fn=child_setup if sys.platform.startswith("linux") else None,  # noqa: PLW1509
-    )
-
-
 def serve(
     argv=None,
     *,
@@ -94,12 +100,14 @@ def serve(
     state=None,
     stdin=None,
     stdout=None,
+    tracker=None,
 ):
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
     state = Path(state) if state is not None else (Path.home() / ".team-builder")
     target_model = _target_model(managed)
     prompt = _system_prompt(state)
+    progress = tracker if tracker is not None else ProgressTracker()
     command = argv or [
         "agy",
         "acp",
@@ -110,6 +118,7 @@ def serve(
     write_lock = threading.Lock()
     state_lock = threading.Lock()
     pending_sessions = set()
+    active_prompts = set()
     deferred = {}
     stdin_done = False
     counter = 0
@@ -167,6 +176,10 @@ def serve(
                             outbound = json.dumps(msg) + "\n"
                         with state_lock:
                             pending_sessions.add(msg["id"])
+                    elif method == "session/prompt" and "id" in msg:
+                        with state_lock:
+                            active_prompts.add(msg["id"])
+                        progress.start_turn(msg["id"], msg.get("params"))
                 if not send_child(outbound):
                     break
         except (OSError, ValueError):
@@ -200,6 +213,12 @@ def serve(
             if not isinstance(msg, dict):
                 send_client(line)
                 continue
+            if msg.get("method") == "session/update":
+                params = msg.get("params")
+                if isinstance(params, dict):
+                    progress.on_update(params.get("update"))
+                send_client(line)
+                continue
             msg_id = msg.get("id")
             with state_lock:
                 internal = isinstance(msg_id, str) and msg_id in deferred
@@ -218,11 +237,23 @@ def serve(
                 maybe_close_child_stdin()
                 continue
             is_session_reply = False
+            is_prompt_reply = False
             if "id" in msg:
                 with state_lock:
                     if msg_id in pending_sessions:
                         pending_sessions.discard(msg_id)
                         is_session_reply = True
+                    if msg_id in active_prompts:
+                        active_prompts.discard(msg_id)
+                        is_prompt_reply = True
+            if is_prompt_reply:
+                stop_reason = (
+                    msg.get("result", {}).get("stopReason")
+                    if isinstance(msg.get("result"), dict)
+                    else None
+                )
+                ok = "error" not in msg and stop_reason != "cancelled"
+                progress.finish_turn(msg_id, ok=ok)
             if (
                 is_session_reply
                 and target_model
@@ -250,6 +281,7 @@ def serve(
             if is_session_reply:
                 maybe_close_child_stdin()
     finally:
+        progress.close()
         close_child_stdin()
         if child.poll() is None:
             try:

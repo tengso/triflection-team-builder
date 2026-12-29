@@ -54,16 +54,21 @@ def serve(manager, address=("0.0.0.0", 8088)):
                     )
                 return
             local_github = self.path == "/operator/github-access"
+            local_attest = self.path == "/operator/attest-agent"
+            from .attestation import operator_apply as attest_apply
+            from .attestation import operator_token as attest_token
             from .github_access import operator_apply, operator_token
 
+            expected_token = (
+                operator_token(manager.secrets)
+                if local_github
+                else attest_token(manager.secrets)
+                if local_attest
+                else manager.secrets["token"]
+            )
             if not hmac.compare_digest(
                 self.headers.get("Authorization", ""),
-                "Bearer "
-                + (
-                    operator_token(manager.secrets)
-                    if local_github
-                    else manager.secrets["token"]
-                ),
+                "Bearer " + expected_token,
             ):
                 self.answer(403, {"error": "COA authentication required"})
                 return
@@ -75,6 +80,10 @@ def serve(manager, address=("0.0.0.0", 8088)):
                 with manager.lock:
                     if local_github:
                         result = operator_apply(manager, **body)
+                        self.answer(200, result)
+                        return
+                    if local_attest:
+                        result = attest_apply(manager, **body)
                         self.answer(200, result)
                         return
                     methods = {
