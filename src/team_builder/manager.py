@@ -5,7 +5,7 @@ import uuid
 from pathlib import Path
 from threading import RLock
 
-from .buzz import Buzz, policy
+from .buzz import Buzz, agent_profile, policy
 from .community import configure_provider, invite, project
 from .docker import Docker
 from .models import RELEASE_CHANGES, validate
@@ -106,6 +106,29 @@ class Manager:
         if self.buzz.roster().get(pubkey) != role:
             raise RuntimeError("Community membership failed readback")
 
+    def remove_member(self, pubkey, role="member"):
+        if self.buzz.roster().get(pubkey) != role:
+            return
+        # Relay roster events are second-granularity replaceables.
+        time.sleep(1.05)
+        self.docker.exec(
+            self.config["project"] + "-relay-1",
+            [
+                "/usr/local/bin/buzz-admin",
+                "remove-member",
+                "--pubkey",
+                pubkey,
+                "--role",
+                role,
+            ],
+        )
+        if pubkey in self.buzz.roster():
+            raise RuntimeError("Community membership removal failed readback")
+
+    def set_agent_status(self, agent, status):
+        actor = self.actor(agent["secret"], agent["auth_tag"])
+        actor.replace(10100, [], agent_profile(agent["name"], status))
+
     def membership(self, channel_id, pubkey, role="bot", remove=False):
         observed = self.buzz.channel(channel_id)
         if not observed:
@@ -122,15 +145,40 @@ class Manager:
         if (remove and pubkey in actual) or (not remove and actual.get(pubkey) != role):
             raise RuntimeError("Channel membership failed authoritative readback")
 
-    def register_agent(self, agent):
-        self.ensure_member(agent["pubkey"])
-        actor = self.actor(agent["secret"], agent["auth_tag"])
-        actor.replace(
-            0,
-            [agent["auth_tag"]],
-            wire({"name": agent["id"], "display_name": agent["name"]}).decode(),
+    def register_agent(self, agent, *, status=None):
+        from .attestation import is_owner_attested
+
+        owner_attested = is_owner_attested(self.config, agent)
+        runtime_status = status or (
+            "offline"
+            if agent.get("state") in ("stopped", "archiving", "archived")
+            else "online"
         )
-        if agent["id"] != "coa":
+        actor = self.actor(agent["secret"], agent["auth_tag"])
+        profile_body = wire(
+            {"name": agent["id"], "display_name": agent["name"]}
+        ).decode()
+        if owner_attested and agent.get("owner_materialized") != self.config["owner"]:
+            # Closed Buzz relays skip NIP-OA owner backfill when the agent is
+            # already a direct relay_member. Submit an event via NIP-OA
+            # delegation while absent from relay_members so POST /events
+            # materializes users.agent_owner_pubkey and observer_owner_cache
+            # for kind:24200, then restore direct membership for community DMs.
+            self.remove_member(agent["pubkey"])
+            head = actor.head(0, actor.pubkey)
+            event = actor.event(0, [agent["auth_tag"]], profile_body, head=head)
+            observed = actor.head(0, actor.pubkey)
+            if not observed or observed["id"] != event["id"]:
+                raise RuntimeError("Buzz replaceable event failed readback")
+            actor.replace(10100, [], agent_profile(agent["name"], runtime_status))
+            self.ensure_member(agent["pubkey"])
+            agent["owner_materialized"] = self.config["owner"]
+            self.save_agent(agent)
+        else:
+            self.ensure_member(agent["pubkey"])
+            actor.replace(0, [agent["auth_tag"]], profile_body)
+            actor.replace(10100, [], agent_profile(agent["name"], runtime_status))
+        if agent["id"] != "coa" and not owner_attested:
             owner = self.actor(self.secrets["coa"], self.config["coa_auth"])
             owner.replace(30177, [["d", agent["pubkey"]]], policy(agent["name"]))
 
@@ -212,6 +260,7 @@ class Manager:
         self.docker.wait_ready(self.name(agent))
         agent["state"] = "running"
         self.save_agent(agent)
+        self.set_agent_status(agent, "online")
 
     def dashboard_restart(self, identifier, request_id):
         """Called only by the dashboard's authenticated owner session boundary."""
@@ -321,6 +370,7 @@ class Manager:
                             self.docker.stop(self.name(agent))
                             agent["state"] = "stopped"
                             self.save_agent(agent)
+                            self.set_agent_status(agent, "offline")
                     self.save_agent(agent)
             return {"id": op["id"], "state": "deleted"}
         if action in ("create_channel", "update_channel"):
@@ -343,6 +393,7 @@ class Manager:
                 self.docker.stop(self.name(agent))
                 agent["state"] = "stopped"
                 self.save_agent(agent)
+                self.set_agent_status(agent, "offline")
             elif agent["state"] == "running":
                 self.launch(agent)
             return {"id": agent["id"], "channels": agent["channel_ids"]}
@@ -378,14 +429,24 @@ class Manager:
                     for c in op["channels"]
                 ):
                     raise ValueError("Cannot use a deleted channel")
-                secret = key()
+                from .attestation import pop_pool_slot
+
+                slot = pop_pool_slot(self.root)
+                if slot:
+                    secret = slot["secret"]
+                    agent_pubkey = slot["pubkey"]
+                    auth_tag = list(slot["auth_tag"])
+                else:
+                    secret = key()
+                    agent_pubkey = public(secret)
+                    auth_tag = attestation(self.secrets["coa"], agent_pubkey)
                 agent = {
                     **op,
                     "secret": secret,
-                    "pubkey": public(secret),
+                    "pubkey": agent_pubkey,
                     "state": "starting",
                     "creation": fingerprint,
-                    "auth_tag": attestation(self.secrets["coa"], public(secret)),
+                    "auth_tag": auth_tag,
                     "channel_ids": sorted(
                         {self.resource(c, "channel")["uuid"] for c in op["channels"]}
                     ),
@@ -420,21 +481,26 @@ class Manager:
                 )
             elif action == "start_agent":
                 self.launch(agent)
+                self.set_agent_status(agent, "online")
             elif action == "stop_agent":
                 agent["state"] = "stopped"
                 self.save_agent(agent)
                 self.docker.stop(self.name(agent))
+                self.set_agent_status(agent, "offline")
             elif action == "archive_agent":
                 if agent["state"] != "archived":
                     agent["state"] = "archiving"
                     self.save_agent(agent)
+                    self.set_agent_status(agent, "offline")
                 self.docker.stop(self.name(agent))
                 for channel in self.registry.list("channel"):
                     if channel.get("state") != "deleted":
                         self.membership(channel["uuid"], agent["pubkey"], remove=True)
+                from .attestation import is_owner_attested
+
                 owner = (
                     self.buzz
-                    if agent["id"] == "coa"
+                    if agent["id"] == "coa" or is_owner_attested(self.config, agent)
                     else self.actor(self.secrets["coa"], self.config["coa_auth"])
                 )
                 if agent["state"] != "archived":
@@ -645,6 +711,7 @@ class Manager:
         return self.execute(approval_event_id, json.loads(row["body"]), proposal=True)
 
     def inspect(self):
+        from .attestation import is_owner_attested, read_pool
         from .runtime import harness_of
 
         agents = []
@@ -666,6 +733,7 @@ class Manager:
                 }
             )
             agents[-1]["harness"] = harness_of(agent)
+            agents[-1]["owner_attested"] = is_owner_attested(self.config, agent)
             agents[-1]["config_revision"] = agent.get("config_revision", 0)
             agents[-1]["gateway_ready"] = self.docker.ready(self.name(agent))
         return {
@@ -681,6 +749,7 @@ class Manager:
             "github_credentials": sorted(
                 p.stem for p in (self.root / "github" / "credentials").glob("*.json")
             ),
+            "attested_pool_available": len(read_pool(self.root)),
         }
 
     def inspect_projects(self):
@@ -726,4 +795,5 @@ class Manager:
                 self.launch(agent)
             for worker in self.registry.list("agent"):
                 if worker["id"] != "coa" and worker["state"] == "running":
+                    self.register_agent(worker)
                     self.launch(worker)

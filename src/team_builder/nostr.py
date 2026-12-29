@@ -109,6 +109,27 @@ def attestation(owner_secret, agent):
     ]
 
 
+def verify_attestation(tag, agent, expected_owner=None):
+    try:
+        if (
+            not isinstance(tag, list)
+            or len(tag) != 4
+            or tag[0] != "auth"
+            or tag[2] != ""
+            or any(not isinstance(part, str) for part in tag)
+        ):
+            return False
+        owner, sig = tag[1], tag[3]
+        if expected_owner is not None and owner != expected_owner:
+            return False
+        if owner == agent or len(agent) != 64:
+            return False
+        digest = hashlib.sha256(f"nostr:agent-auth:{agent}:".encode()).digest()
+        return PublicKeyXOnly(bytes.fromhex(owner)).verify(bytes.fromhex(sig), digest)
+    except (ValueError, TypeError):
+        return False
+
+
 def tags(event, name):
     return [t[1:] for t in event["tags"] if t and t[0] == name]
 

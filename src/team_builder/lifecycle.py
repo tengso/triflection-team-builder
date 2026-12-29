@@ -331,9 +331,19 @@ class Installation:
             secrets = json.loads((self.root / "secrets.json").read_text())
         except (OSError, ValueError):
             secrets = {}
-        for value in secrets.values():
-            if isinstance(value, str) and len(value) >= 8:
-                text = text.replace(value, "***")
+        values = [v for v in secrets.values() if isinstance(v, str) and len(v) >= 8]
+        try:
+            values.extend(
+                item.get("secret", "")
+                for item in json.loads((self.root / "attested_pool.json").read_text())
+                if isinstance(item, dict)
+                and isinstance(item.get("secret"), str)
+                and len(item["secret"]) >= 8
+            )
+        except (OSError, ValueError):
+            pass
+        for value in values:
+            text = text.replace(value, "***")
         return re.sub(r"(://[^:/@\s]*:)[^@\s]+@", r"\1***@", text)
 
     def connectivity(self):
@@ -583,7 +593,11 @@ class Installation:
             report(level, label, free)
         loose = [
             p.name
-            for p in (self.root / "secrets.json", self.root / "config.json")
+            for p in (
+                self.root / "secrets.json",
+                self.root / "attested_pool.json",
+                self.root / "config.json",
+            )
             if p.exists() and p.stat().st_mode & 0o077
         ]
         report(

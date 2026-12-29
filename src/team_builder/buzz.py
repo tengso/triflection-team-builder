@@ -157,3 +157,17 @@ def policy(name):
         },
         separators=(",", ":"),
     )
+
+
+def agent_profile(name, status="online"):
+    if status not in ("online", "away", "offline"):
+        raise ValueError(f"Invalid agent runtime status: {status}")
+    return json.dumps(
+        {
+            "name": name,
+            "agent_type": "agent",
+            "channel_add_policy": "anyone",
+            "status": status,
+        },
+        separators=(",", ":"),
+    )

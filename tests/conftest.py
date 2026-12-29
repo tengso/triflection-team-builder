@@ -168,6 +168,9 @@ def manager(tmp_path, monkeypatch):
     manager.ensure_member = lambda pubkey, role="member": buzz.members.update(
         {pubkey: role}
     )
+    manager.remove_member = lambda pubkey, role="member": (
+        buzz.members.pop(pubkey, None) if buzz.members.get(pubkey) == role else None
+    )
 
     def launch(agent):
         docker.running.add(manager.name(agent))
