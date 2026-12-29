@@ -101,6 +101,39 @@ def test_separate_urls_preserve_public_metadata_and_agent_connectivity(manager):
     )
 
 
+def test_public_https_address_publishes_wss_and_https_media_agents_stay_internal(
+    manager,
+):
+    config = dict(
+        manager.config,
+        advertised_url="https://happyvalley.example.com",
+        internal_url="http://relay:3000",
+        bind="0.0.0.0",
+        port=3100,
+        name="Public test",
+        images={
+            k: "sha256:test" for k in ("relay", "postgres", "redis", "minio", "mc")
+        },
+    )
+    secrets = dict(
+        manager.secrets,
+        relay=key(),
+        **{k: "test" for k in ("database", "redis", "s3", "hmac")},
+    )
+    relay = yaml.safe_load(compose(config, secrets))["services"]["relay"]
+    assert relay["environment"]["RELAY_URL"] == "wss://happyvalley.example.com"
+    assert (
+        relay["environment"]["BUZZ_MEDIA_BASE_URL"]
+        == "https://happyvalley.example.com/media"
+    )
+    assert relay["environment"]["BUZZ_INTERNAL_RELAY_URL"] == "http://relay:3000"
+    _, harness_config_doc, env, _ = render(
+        config, secrets, manager.resource("coa", "agent")
+    )
+    assert env["BUZZ_RELAY_URL"] == "http://relay:3000"
+    assert harness_config_doc["relay_url"] == "http://relay:3000"
+
+
 def test_old_images_fail_before_bootstrap(monkeypatch):
     monkeypatch.setattr(cli, "run", lambda args: "<no value>")
     with pytest.raises(ValueError, match="updated Buzz"):

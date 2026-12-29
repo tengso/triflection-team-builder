@@ -414,13 +414,13 @@ def initialize(root, args):
             for item in (getattr(args, "pull_harnesses", None) or "").split(",")
             if item
         }
-        unknown = pull - {"pi", "codex", "devin", "auggie"}
+        unknown = pull - {"pi", "codex", "devin", "opencode", "agy", "auggie"}
         if unknown:
             raise ValueError(
-                "--pull-harnesses accepts only pi, codex, devin, auggie: "
+                "--pull-harnesses accepts only pi, codex, devin, opencode, agy, auggie: "
                 + ",".join(unknown)
             )
-        for harness in ("pi", "codex", "devin", "auggie"):
+        for harness in ("pi", "codex", "devin", "opencode", "agy", "auggie"):
             reference = getattr(args, harness + "_image", None) or PUBLISHED_IMAGES.get(
                 harness
             )
@@ -693,6 +693,22 @@ def parser():
                 "--key-output",
                 help="Write the one-time key to a new private file instead of stdout",
             )
+    address = sub.add_parser(
+        "address", help="Show or change the community's client-facing address"
+    )
+    address_sub = address.add_subparsers(dest="address_command", required=True)
+    for action in ("status", "set"):
+        item = address_sub.add_parser(action)
+        item.add_argument(
+            "--state-dir",
+            default=os.environ.get(
+                "TEAM_BUILDER_STATE_DIR", "~/.local/state/team-builder/default"
+            ),
+        )
+        if action == "set":
+            item.add_argument(
+                "--url", required=True, help="e.g. https://team.example.com"
+            )
     proxy = sub.add_parser("proxy", help="Configure HTTP egress proxy for agents")
     proxy_sub = proxy.add_subparsers(dest="proxy_command", required=True)
     for action in ("set", "status", "disable"):
@@ -780,11 +796,17 @@ def parser():
     upgrade.add_argument("--runtime-image", default=None)
     upgrade.add_argument(
         "--harness",
-        choices=("pi", "codex", "devin", "auggie"),
+        choices=("pi", "codex", "devin", "opencode", "agy", "auggie"),
         help="Install a harness image instead of updating the Hermes runtime",
     )
     upgrade.add_argument(
         "--image", help="Image reference for --harness (required with --harness)"
+    )
+    upgrade.add_argument(
+        "--relay",
+        action="store_true",
+        help="Update only the Buzz relay to this release's published image "
+        "(restarts the relay; agents reconnect)",
     )
     credential = sub.add_parser(
         "credential", help="Store a named model provider credential"
@@ -864,6 +886,8 @@ def parser():
         "pi-image",
         "codex-image",
         "devin-image",
+        "opencode-image",
+        "agy-image",
         "auggie-image",
         "pull-harnesses",
         "mc-image",
@@ -920,6 +944,11 @@ def main():
 
             command(args)
             return
+        if args.command == "address":
+            from .address import command
+
+            command(args)
+            return
         if args.command == "dashboard":
             from .dashboard_access import command
 
@@ -934,6 +963,7 @@ def main():
                 manager_only=args.manager_only,
                 harness=args.harness,
                 harness_image=args.image,
+                relay=args.relay,
             )
             return
         if args.command in ("github-credential", "github-access"):

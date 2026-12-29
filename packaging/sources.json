@@ -24,13 +24,25 @@
     "version": "1.12.0",
     "package": "@agentclientprotocol/codex-acp"
   },
+  "opencode": {
+    "version": "2.6.7",
+    "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-x64.tar.gz",
+    "sha256": "528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217",
+    "license_url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/LICENSE",
+    "license_sha256": "625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b"
+  },
   "devin": {
-    "version": "3000.10.21",
-    "url": "https://static.devin.ai/cli/3000.10.21/devin-3000.10.21-x86_64-unknown-linux.tar.gz",
-    "sha256": "7cac6f5739ba3a3e5542f3b7fa07ed902d6dfb96ca22e4c63ae84c03bb7db47c"
+    "version": "3000.17.20",
+    "url": "https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-x86_64-unknown-linux.tar.gz",
+    "sha256": "a78743a1469192f4d747a6bda4b20781b86d1c7820a4f85012eccb0e11edec18"
   },
   "auggie": {
     "version": "1.2.3",
     "package": "@augmentcode/auggie"
+  },
+  "agy": {
+    "version": "1.6.4",
+    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz",
+    "sha512": "ec5844c3130cd78b9ccdb10ec9bf6f6ec960933b4cc3efe7c23c6a80b4635591d2a4b3cc9d8e25c5afe0b60adddca3452cbea67112bade42f09240ad5e1d3272"
   }
 }

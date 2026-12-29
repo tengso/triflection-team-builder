@@ -1,0 +1,9 @@
+{
+  "policies": [
+    {"action":"provider.use","resource":"*","effect":"deny"},
+    {"action":"provider.use","resource":"team","effect":"allow"},
+    {"action":"plugin.use","resource":"*","effect":"deny"},
+    {"action":"mcp.use","resource":"*","effect":"deny"},
+    {"action":"websearch.use","resource":"*","effect":"deny"}
+  ]
+}

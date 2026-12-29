@@ -691,3 +691,5 @@ Covered by the runtime golden snapshot (instruction text and managed bundle
 hashes).
 
 GitHub Actions run `42975591854` passed for v0.8.18 (source `f9099b42209f898f38340ffe27193b31d4815fe2`): tests, all five image builds, and the clean-runner bootstrap including agent-led setup, before the `0.8.18` tags were promoted.
+
+GitHub Actions run `49953572598` passed for v0.8.19 (source `78e2531dad617caeeb0db3e473595df33e92a29c`): tests, all five image builds (Devin CLI 3000.17.20), and the clean-runner bootstrap, before the `0.8.19` tags were promoted. The Buzz image carries `io.team-builder.public-https=1` (internal authority signs plain `ws://`/`http://` under a `wss://` public address; `team-builder address set`).

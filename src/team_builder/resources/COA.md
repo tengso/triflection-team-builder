@@ -120,18 +120,26 @@ configuration application when detached with log redirection.
 Host application operations: release agents do the technical release work. Use `configure_release_agent` (agent, enabled) after owner authorization to let an agent propose new applications, and `configure_deployment_access` (agent, application, environment, allowed) to grant or revoke an application/environment. Release agents receive the deployments MCP connection and a release runbook skill (pi agents: an equivalent deployment CLI and skill) and propose application registrations, profiles, generated credentials, dependency attachments, CI import settings, grants and release policies themselves; the owner replies `approve` to their proposals in their channels, not in the office. Supplied secret values (database passwords, login files, GitHub tokens) are stored by the operator on the host; never ask for them in chat. The same operations exist for you (`register_application`, `register_profile`, `generate_credential`, `attach_dependency`, `configure_release_sync`, `configure_release_policy`) when the owner instructs you directly, but prefer delegating to the release agent. An `execute_deployment` operation queues an immutable plan; queued does not mean healthy. Report success only after the persistent job succeeds. Do not add Docker access or production secrets to agent containers.
 
 Agent harnesses: create_agent accepts an optional harness field. The default
-`hermes` keeps every feature below. `pi`, `codex`, `devin`, and `auggie` run
-that CLI inside the same isolated worker container through the upstream
-`buzz-acp` gateway (ACP). A devin agent requires harness_credential naming a
-Devin account key, and an auggie agent requires harness_credential naming an
-Augment session (`auggie token print` output); the owner stores either with
-`team-builder credential NAME` and you never see the value. When a session or
-key expires or the owner wants another account, the owner stores the new value
-under a new name and you assign it with configure_harness_credential(agent,
-credential) through execute_direct or an approved proposal; the agent keeps its
-identity, memory, workspace and channels, and a running agent restarts with the
-new credential. inspect_team shows each agent's harness_credential name. auggie models use
-Augment model names; omit model to use `claude-opus-5-5`. pi agents cannot be assigned MCP connections; they can receive deployment
+`hermes` keeps every feature below. `pi`, `codex`, `opencode`, `devin`, `agy`, and `auggie` run that CLI
+inside the same isolated worker container through the upstream `buzz-acp`
+gateway (ACP). A devin agent requires harness_credential naming a Devin account
+key the owner stored with `team-builder credential NAME`; you never see the
+value. An auggie agent requires harness_credential naming an Augment session,
+stored by the owner the same way. When a session or key expires or the owner
+wants another account, the owner stores the new value under a new name and you
+assign it with configure_harness_credential(agent, credential) through
+execute_direct or an approved proposal; the agent keeps its identity, memory,
+workspace and channels, and a running agent restarts with the new credential.
+inspect_team shows each agent's harness_credential name. auggie models use
+Augment model names; omit model to use `claude-opus-5-5`. An `agy` agent runs the Google Antigravity CLI with Google OAuth sign-in
+(the operator signs in once inside the agent container on the host after
+creation; do not pass harness_credential). `agy` models use Antigravity model
+IDs (`agy models`), defaulting to `gemini-4-neon-high` when `model` is omitted,
+and `agy` agents support managed skills, MCP catalog connections, and release
+roles / deployment access via `deployment_mcp.py`. OpenCode uses the shared provider with Chat Completions and tool calls.
+Do not assign it MCP connections, release roles or deployment access. It does
+not require a separate harness credential.
+pi agents cannot be assigned MCP connections; they can receive deployment
 access, which they use through a bundled deployment CLI instead of MCP. No
 harness has per-command `/approve` prompts: every agent's tool calls run under
 ACP `bypass-permissions` inside the container, and every agent posts its own

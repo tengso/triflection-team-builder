@@ -198,7 +198,106 @@ class Auggie:
         path.chmod(0o600)
 
 
-DRIVERS = {"pi": Pi(), "codex": Codex(), "devin": Devin(), "auggie": Auggie()}
+class OpenCode:
+    name = "opencode"
+    config_path = Path(".config/opencode/opencode.json")
+    skills_root = Path(".agents/skills")
+    instructions_path = None
+
+    def write_config(self, config, home):
+        from .storage import private_write
+
+        if config.get("mcp_servers"):
+            raise ValueError("OpenCode agents do not support MCP connections")
+        endpoint = {
+            "custom": config.get("base_url"),
+            "openrouter": "https://openrouter.ai/api/v1",
+            "openai": "https://api.openai.com/v1",
+        }.get(config["provider"])
+        if not endpoint:
+            raise ValueError("OpenCode requires an OpenAI-compatible endpoint")
+        model = config["model"]
+        private_write(
+            home / self.config_path,
+            {
+                "model": "team/" + model,
+                "providers": {
+                    "team": {
+                        "name": "Team",
+                        "env": [config["key_env"]],
+                        "package": "@opencode/ai/providers/openai-compatible",
+                        "settings": {"baseURL": endpoint},
+                        "models": {model: {"name": model}},
+                    }
+                },
+                "permissions": [
+                    {"action": a, "resource": "*", "effect": "allow"}
+                    for a in ("shell", "edit", "read")
+                ],
+            },
+        )
+
+
+class Agy:
+    name = "agy"
+    config_path = Path(".gemini/antigravity-cli/settings.json")
+    skills_root = Path(".gemini/config/skills")
+    instructions_path = None
+
+    def write_config(self, config, home):
+        from .storage import private_write
+
+        settings_path = home / self.config_path
+        settings = {}
+        if settings_path.is_file():
+            try:
+                loaded = json.loads(settings_path.read_text())
+                if isinstance(loaded, dict):
+                    settings = loaded
+            except (OSError, ValueError):
+                settings = {}
+        # Disable Antigravity's inner bwrap terminal sandbox and permission prompts;
+        # the isolated Docker worker container is the security boundary.
+        settings["toolPermission"] = "always-proceed"
+        if settings.get("modelProvider") == "gemini":
+            settings.pop("modelProvider", None)
+        private_write(settings_path, settings)
+
+        auth_state = home / ".gemini/antigravity-cli/cache/acp-auth-state.json"
+        if not auth_state.is_file():
+            private_write(auth_state, {"methodId": "oauth-personal"})
+
+        servers = {}
+        for name, server in config.get("mcp_servers", {}).items():
+            if "url" in server:
+                entry = {"url": server["url"]}
+                if server.get("headers"):
+                    entry["headers"] = dict(server["headers"])
+                if "tools" in server:
+                    allowed = list(server["tools"].get("include", []))
+                    if allowed:
+                        entry["enabledTools"] = allowed
+                    else:
+                        entry["disabled"] = True
+            else:
+                entry = {
+                    "command": server["command"],
+                    "args": list(server.get("args", [])),
+                }
+                if server.get("env"):
+                    entry["env"] = dict(server["env"])
+            servers[name] = entry
+        private_write(home / ".gemini/config/mcp_config.json", {"mcpServers": servers})
+
+
+DRIVERS = {
+    "pi": Pi(),
+    "codex": Codex(),
+    "devin": Devin(),
+    "opencode": OpenCode(),
+    "agy": Agy(),
+    "auggie": Auggie(),
+}
 
 
 def prepare(managed, env, state):

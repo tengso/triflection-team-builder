@@ -66,6 +66,9 @@ def process_start_time(pid):
 
 def config(managed):
     values = dict(os.environ)
+    # Only the manager may grant community access, never an image-wide flag.
+    values.pop("BUZZ_ACP_COMMUNITY_DM_RELAY", None)
+    values.pop("BUZZ_ACP_TEAM_OWNER_DM", None)
     values.update(
         {
             key: str(value)
@@ -307,6 +310,14 @@ def main():
         return
     if os.getuid() != 10000:
         raise SystemExit("Workers must run as UID 10000")
+    if sys.argv[1:] == ["agy-acp"]:
+        from .agy_acp import serve
+
+        raise SystemExit(serve())
+    if sys.argv[1:] == ["agy-login"]:
+        from .agy_acp import login
+
+        raise SystemExit(login())
     if sys.argv[1:] != ["gateway"]:
         from .worker_supervisor import supervise
 

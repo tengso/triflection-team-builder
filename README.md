@@ -18,7 +18,7 @@ image IDs. It does not need Rust, a Hermes checkout, or a local Docker build.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.8.18/buzz_team_builder-0.8.18-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.2/buzz_team_builder-0.9.2-py3-none-any.whl'
 team-builder init \
   --bind 0.0.0.0 \
   --port 3100
@@ -49,10 +49,10 @@ credential is stored privately and shared with each agent runtime.
 To use your own images, pass `--buzz-image` and `--runtime-image`. For an unbundled
 Hermes base with the ACP adapter and `buzz` CLI, use `--hermes-image`
 instead; this explicitly enables the local compatibility build. Harness images
-for `pi`, `codex`, `devin`, and `auggie` agents can be recorded at init time with
-`--pi-image`, `--codex-image`, `--devin-image`, and `--auggie-image` (references
-are stored without pulling); add `--pull-harnesses pi,codex,devin` to pull and
-verify them up front. Existing
+for `pi`, `codex`, `devin`, `opencode`, `agy` and `auggie` agents can be recorded at init time with
+`--pi-image`, `--codex-image`, `--devin-image`, `--opencode-image`, `--agy-image` and `--auggie-image` (references are stored
+without pulling); add `--pull-harnesses pi,codex,devin,opencode` to pull and verify published images
+up front. Existing
 installations keep their saved images when resumed. Image source pins, publishing,
 and release validation are documented in [packaging/README.md](packaging/README.md).
 
@@ -90,6 +90,8 @@ uses a separate listener and needs its own tunnel if enabled.
 To serve the [buzz-app](https://github.com/tengso/buzz-app) browser build to users
 outside the firewall through a path-prefixed login gateway instead of tunnels, follow
 [docs/runbooks/web-frontend-behind-gateway.md](docs/runbooks/web-frontend-behind-gateway.md).
+
+To move an existing community to a public HTTPS name later, use `team-builder address set --url https://NAME` (see the user guide, *Public HTTPS address*).
 
 Automation also supports `TEAM_BUILDER_INTERNAL_URL`. Omitting `--internal-url`
 preserves the original shared-URL behavior and validation. Existing installations
@@ -243,7 +245,8 @@ Inspect Buzz before authorizing another invite ID.
 Every agent — COA included — runs upstream `buzz-acp` as its Buzz gateway,
 driving an ACP agent inside the same isolated worker container: `hermes-acp` for
 Hermes, `pi-acp` for `pi`, `codex-acp` for `codex` (the adapter ships the Codex
-runtime), `devin acp` for `devin`, and `auggie --acp` for `auggie`. The gateway dispatches a turn on @mention
+runtime), `opencode acp` for `opencode`, `devin acp` for `devin`, `auggie --acp` for `auggie` and `agy acp`
+(via the Team Builder ACP model/prompt bridge) for `agy`. The gateway dispatches a turn on @mention
 (a `p` tag), keeps one session per channel, and runs tool calls under ACP
 `bypass-permissions` — the container is the isolation boundary, and there is no
 per-command approval prompt. Agents post their own replies with
@@ -252,12 +255,13 @@ office without a mention (a buzz-acp rules file).
 
 Ordinary worker agents can run on a harness other than Hermes: `pi`
 (`ghcr.io/tengso/triflection-team-builder/pi`), `codex`
-(`ghcr.io/tengso/triflection-team-builder/codex`, the OpenAI Codex CLI), or
-`devin` (`ghcr.io/tengso/triflection-team-builder/devin`, the Devin CLI), or
-`auggie` (the Augment Auggie CLI). The Auggie CLI is proprietary and its license
-forbids redistribution, so no auggie image is published: build it locally with
-`HARNESS=auggie` (see [Auggie setup](packaging/README.md#auggie-setup)) and install it
-with `team-builder upgrade --harness auggie --image team-builder-auggie:local`. COA
+(`ghcr.io/tengso/triflection-team-builder/codex`, the OpenAI Codex CLI),
+`opencode` (`ghcr.io/tengso/triflection-team-builder/opencode`),
+`devin` (`ghcr.io/tengso/triflection-team-builder/devin`, the Devin CLI),
+`agy` (the Google Antigravity CLI, built locally with `HARNESS=agy`; see
+[Antigravity CLI setup](packaging/README.md#antigravity-cli-agy-setup)), or
+`auggie` (the Augment Auggie CLI, built locally with `HARNESS=auggie`; see
+[Set up an auggie agent](#set-up-an-auggie-agent)). COA
 itself always runs on Hermes, and an agent's harness cannot be changed after
 creation — archive the agent and create a new one.
 
@@ -279,12 +283,60 @@ agent as `AUGMENT_SESSION_AUTH`; a model, if set, must be an Augment model name
 replaced by storing it under a new credential name and switching the agent to it
 (see [Switch to a new Augment session](#switch-to-a-new-augment-session)).
 
-Published harness images are pulled lazily by the manager on first use, or
-explicitly with `team-builder init --pull-harnesses pi,codex,devin` (or the
-`--pi-image`, `--codex-image`, `--devin-image` flags) and
-`team-builder upgrade --harness NAME --image REF`. auggie has no published
-image to pull; build and install it locally (see
-[Auggie setup](packaging/README.md#auggie-setup)).
+Harness images are pulled lazily by the manager on first use, or explicitly with
+`team-builder init --pull-harnesses pi,codex,devin,opencode` (or the `--pi-image`,
+`--codex-image`, `--devin-image`, `--opencode-image` flags) and
+`team-builder upgrade --harness NAME --image REF`. `agy` and `auggie` have no published
+image; build and install them locally.
+
+OpenCode requires a 0.9.0 or newer CLI and manager. Upgrade the manager before
+installing the worker image. Ask COA to “Create Cody in Engineering using the
+opencode harness”. Use the team's provider and a tool-capable Chat Completions
+model (including custom gateways such as Bifrost). Model IDs containing slashes
+are preserved. No separate OpenCode login or harness credential is needed.
+Managed skills go under `~/.agents/skills`. Workspaces persist across restarts;
+do not rely on resuming an in-flight ACP conversation. MCP assignments, release
+roles, deployment grants and community-wide DM opt-in are not supported for OpenCode.
+Starting in 0.9.1, operators can enable [team-owner DMs](packaging/community-dms.md)
+for OpenCode, `agy`, or Hermes without granting control commands or changing ownership.
+Shell commands run unattended and can read the worker's own files and environment.
+Use trusted workspaces and narrowly scoped credentials.
+
+Antigravity CLI (`agy`) requires a 0.9.2 or newer CLI and manager. `agy` agents
+sign in with Google OAuth rather than the shared provider key, and default to
+`gemini-4-neon-high` when no model is specified (override with any model ID from
+`agy models`). Because `agy` is proprietary Google software, no `agy` image is
+published to GHCR: build and install `team-builder-agy:local` on the Linux host
+following [Antigravity CLI setup](packaging/README.md#antigravity-cli-agy-setup),
+ask COA to “Create Ada in Engineering on the agy harness”, then sign in once on
+the host:
+
+```sh
+docker exec -it <project>-agent-<id> team-builder-worker agy-login
+```
+
+Open the printed Google sign-in URL in a browser, paste the authorization code,
+and the helper stores the file-backed OAuth refresh token under the agent's
+persistent `/home/agent/.gemini` directory (inheriting any managed HTTP proxy)
+and restarts the agent gateway automatically. `agy` agents support managed
+skills (`~/.gemini/config/skills`), Streamable HTTP MCP catalog entries with
+per-server `enabledTools` allowlists (`~/.gemini/config/mcp_config.json`),
+release roles and deployment grants (`deployment_mcp.py`), and operator-pinned
+team-owner DMs. For a complete walkthrough (fresh install, zero-downtime upgrade,
+Google OAuth account switching, MCP/release setup, and troubleshooting), see the
+[Antigravity CLI (`agy`) Agent User's Guide](docs/agy-agent-guide.md).
+
+Provider mapping differs per harness: Hermes reads `config.yaml` providers, pi
+reads `models.json` (OpenRouter or a custom OpenAI-compatible chat-completions
+URL — no direct OpenAI, no MCP; deployment access is delivered as a bundled
+CLI and managed skill, see [docs/deployments.md](docs/deployments.md)), codex reads `config.toml` and speaks the
+Responses wire API (a custom base URL must serve `/responses`, not only chat
+completions), devin honours only the model name, auggie reads
+`~/.augment/settings.json` (Augment model name and MCP servers), and `agy` uses Google OAuth
+with per-session ACP `session/set_model` (`gemini-4-neon-high` default). Mission Control shows a
+Harness column and the same gateway/Buzz health for every harness, sourced from
+the worker-maintained `gateway_state.json` (connected/reconnecting) with turn
+start and delivery records as activity.
 
 ### Set up an auggie agent
 
@@ -460,18 +512,11 @@ team-builder doctor                                             # read-only chec
   expired or was revoked. See
   [Switch to a new Augment session](#switch-to-a-new-augment-session).
 
-Provider mapping differs per harness: Hermes reads `config.yaml` providers, pi
-reads `models.json` (OpenRouter or a custom OpenAI-compatible chat-completions
-URL — no direct OpenAI, no MCP; deployment access is delivered as a bundled
-CLI and managed skill, see [docs/deployments.md](docs/deployments.md)), codex reads `config.toml` and speaks the
-Responses wire API (a custom base URL must serve `/responses`, not only chat
-completions), devin honours only the model name, and auggie reads
-`~/.augment/settings.json` (Augment model name and MCP servers). Mission Control shows a
-Harness column and the same gateway/Buzz health for every harness, sourced from
-the worker-maintained `gateway_state.json` (connected/reconnecting) with turn
-start and delivery records as activity.
-
 ## Upgrade an existing installation
+
+For **v0.9.1**, follow the [upgrade, verification and rollback runbook](docs/runbooks/team-owner-dms-0.9.1.md).
+Installing the wheel alone does not update the relay or OpenCode workers.
+Team-owner DMs are an explicit operator opt-in, not an automatic permission change.
 
 Install the new wheel in the VM's virtual environment, then run `team-builder upgrade`.
 When managed instructions, configuration, or operation schemas change, updated
@@ -485,7 +530,7 @@ history; workspaces, skills and Buzz conversations are preserved.
 [the user guide](docs/user-guide.md#8-operations)). They run from the wheel, so
 installing it is enough to use them.
 
-**Upgrading to 0.8.18 from 0.8.x or 0.7.x** needs only `team-builder upgrade --manager-only`:
+**Upgrading to 0.8.19:** `team-builder upgrade --relay` moves the relay to the new Buzz image (needed for `team-builder address set` with an https address); otherwise 0.8.x/0.7.x need only `team-builder upgrade --manager-only`:
 the new release tools and runbook skill ship in each agent's managed bundle,
 which the restarted manager rewrites before restarting only affected gateways;
 worker containers and detached app servers are retained. A full `upgrade` also works.
@@ -496,7 +541,7 @@ which is refused while workers still run a pre-0.7.0 runtime): all agent
 containers are recreated on the new runtime, which interrupts detached app
 servers once. Earlier Hermes gateway sessions do not carry over; agents continue
 from the visible channel history. Per-command `/approve` prompts no longer exist.
-The pi, codex and devin images published with the release are recorded for lazy
+The pi, codex, devin and opencode images published with the release are recorded for lazy
 use on first agent start.
 The command updates the manager and running agents, preserving identities, workspaces,
 channels, and infrastructure volumes. It saves the previous Compose/config files under
@@ -504,7 +549,7 @@ channels, and infrastructure volumes. It saves the previous Compose/config files
 to resume with saved image pins. An interrupted upgrade can be retried with the same
 image. If readiness fails, inspect manager logs before retrying.
 `upgrade --harness NAME --image REF` instead installs a harness image (`pi`,
-`codex`, `devin`, or `auggie`) for agents on that runtime; it records the resolved image
+`codex`, `opencode`, `devin`, `agy` or `auggie`) for agents on that runtime; it records the resolved image
 in `config.json` and restarts the manager so running agents pick it up.
 
 `upgrade` does not replace the Buzz relay image or change community addresses.

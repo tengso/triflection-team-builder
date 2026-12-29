@@ -2,10 +2,10 @@
 
 Repository: https://github.com/tengso/triflection-team-builder
 
-Release `0.8.18` is public and supports anonymous pulls, including the `pi`,
-`codex` and `devin` runtime images. The installer pins the
-verified image digests in `src/team_builder/resources/images.json`. The release
-includes an installer wheel and an `images.json` manifest with the build commit.
+The [0.9.2 image build](https://github.com/tengso/triflection-team-builder/actions/runs/52311279136)
+published six Linux amd64 images. The installer pins the verified image digests
+in `src/team_builder/resources/images.json`. The workflow artifact
+`images-0.9.2` records the source commit and image digests.
 
 | Image | Contents |
 | --- | --- |
@@ -14,18 +14,19 @@ includes an installer wheel and an `images.json` manifest with the build commit.
 | `ghcr.io/tengso/triflection-team-builder/pi` | Pi CLI, `pi-acp` ACP adapter, `buzz-acp`, Buzz CLI, and the Team Builder worker |
 | `ghcr.io/tengso/triflection-team-builder/codex` | `@agentclientprotocol/codex-acp` (which bundles the Codex runtime), `buzz-acp`, Buzz CLI, and the Team Builder worker |
 | `ghcr.io/tengso/triflection-team-builder/devin` | Devin CLI, `buzz-acp`, Buzz CLI, and the Team Builder worker |
+| `ghcr.io/tengso/triflection-team-builder/opencode` | OpenCode 2.6.7 with native ACP, `buzz-acp`, Buzz CLI, and the Team Builder worker |
 
-The initial platform is `linux/amd64`. Both images contain source revision labels,
+The initial platform is `linux/amd64`. The images contain source revision labels,
 upstream license files, and source provenance JSON under `/usr/share/team-builder`.
 They contain no installation identities, workspaces, provider credentials, or old
-builder code. All agents and the manager use the same Hermes runtime image.
+builder code. The manager and Hermes agents share the Hermes runtime by default.
 
 ## Publish a release
 
 Run the **Publish images** workflow with a new semantic version:
 
 ```sh
-gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.8.18
+gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.2
 ```
 
 The workflow downloads the exact upstream commits in `sources.json`, applies the
@@ -60,7 +61,7 @@ docker build -f packaging/Dockerfile.hermes \
 docker build -f packaging/Dockerfile.harness \
   --build-arg HARNESS=pi --build-arg BUZZ_IMAGE=team-builder-buzz:local \
   -t team-builder-pi:local .image-build/harness
-# Repeat with HARNESS=codex / HARNESS=devin / HARNESS=auggie for those runtimes.
+# Repeat with HARNESS=codex / HARNESS=devin / HARNESS=opencode / HARNESS=agy / HARNESS=auggie for those runtimes.
 BUZZ_IMAGE=team-builder-buzz:local HERMES_IMAGE=team-builder-hermes:local \
   PI_IMAGE=team-builder-pi:local \
   python tests/integration/bootstrap_images.py
@@ -77,7 +78,7 @@ are the installation reproducibility boundary.
 The Buzz patch preserves the tested metadata and external-repository behavior.
 `buzz-internal-relay.patch` adds an explicit internal authority for the same
 community while preserving host-bound HTTP/WebSocket authentication and rejecting
-unknown hosts. `prepare_images.py` applies both patches and records their hashes.
+unknown hosts. Requests on that internal authority sign plain `ws://`/`http://` even when the public `RELAY_URL` is `wss://` (images labelled `io.team-builder.public-https=1`), so a community can move to a public HTTPS name without breaking agents. unknown hosts. `prepare_images.py` applies both patches and records their hashes.
 New Buzz and Hermes images carry `io.team-builder.internal-relay=1`; the CLI
 checks this capability when separate client/internal URLs are requested. Previously
 published image digests do not gain this capability automatically.
@@ -89,11 +90,54 @@ provide the `hermes-acp` adapter; the pi and codex images install the pinned npm
 adapters `pi-acp@0.0.33` and `@agentclientprotocol/codex-acp@1.12.0` (the codex
 adapter carries the `@openai/codex` runtime, whose resolved version is recorded
 in `/usr/share/team-builder/codex-runtime.txt`); the devin image uses
-`devin acp`. The auggie image installs the pinned `@augmentcode/auggie` from npm
-and runs `auggie --acp`. The Auggie CLI license prohibits redistribution, so the
-auggie image is built locally only and must not be pushed to a public registry;
-install it with `team-builder upgrade --harness auggie --image team-builder-auggie:local`. COA's unmentioned owner-office messages come from a `rules.toml`
+`devin acp`; the local `agy` image installs the pinned Linux `x86_64` Google
+Antigravity CLI (`agy`) verified by SHA-512 and runs `agy acp` behind the Team
+Builder ACP model/prompt bridge. The auggie image installs the pinned
+`@augmentcode/auggie` from npm and runs `auggie --acp`; its license prohibits
+redistribution, so it is also built locally only. COA's unmentioned owner-office messages come from a `rules.toml`
 subscription rendered into its bundle, not a source patch.
+
+## Antigravity CLI (`agy`) setup
+
+Google Antigravity CLI (`agy`) is proprietary software, so no `agy` runtime
+image is pushed to public GHCR. Starting in **0.9.2**, the published `hermes`
+manager image supports `agy`, so you only need to build the `agy` harness image
+locally on your Linux x86-64 host (reusing the published Buzz image—no local
+Rust build needed):
+
+```sh
+rm -rf .image-build && python packaging/prepare_images.py
+BUZZ=$(python -c "import json; print(json.load(open('src/team_builder/resources/images.json'))['buzz'])")
+REV=$(git rev-parse HEAD)
+docker build -f packaging/Dockerfile.harness \
+  --build-arg HARNESS=agy --build-arg BUZZ_IMAGE="$BUZZ" --build-arg SOURCE_REVISION="$REV" \
+  -t team-builder-agy:local .image-build/harness
+```
+
+Upgrade an existing installation to the 0.9.2+ wheel and register the local
+`agy` image (or pass `--agy-image team-builder-agy:local --pull-harnesses agy`
+to `team-builder init` on a fresh setup):
+
+```sh
+team-builder upgrade --manager-only
+team-builder upgrade --harness agy --image team-builder-agy:local
+```
+
+Ask COA to create an agent on the `agy` harness (default model
+`gemini-4-neon-high`, or specify any model ID from `agy models`), then complete
+the one-time Google OAuth sign-in inside the agent's container:
+
+```sh
+docker exec -it <project>-agent-<id> team-builder-worker agy-login
+```
+
+The login helper runs `agy login --no-browser` with file-backed token storage
+(`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`) and any configured agent HTTP proxy,
+persists OAuth refresh credentials under `/home/agent/.gemini`, and restarts the
+agent's gateway automatically. Check or clear sign-in state later with
+`docker exec <project>-agent-<id> agy login --status` or
+`docker exec <project>-agent-<id> agy logout`. Full operator walkthrough:
+[docs/agy-agent-guide.md](../docs/agy-agent-guide.md).
 
 ## Auggie setup
 

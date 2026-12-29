@@ -141,7 +141,7 @@ creating codex agents. `devin` agents use a Devin account instead.
 and state; `remove` writes a backup first.
 ```bash
 python3 -m venv ~/buzz-team/.venv && . ~/buzz-team/.venv/bin/activate   # if not already there
-pip install -U 'https://github.com/tengso/triflection-team-builder/releases/download/v0.8.18/buzz_team_builder-0.8.18-py3-none-any.whl'
+pip install -U 'https://github.com/tengso/triflection-team-builder/releases/download/v0.8.19/buzz_team_builder-0.8.19-py3-none-any.whl'
 team-builder status
 team-builder remove                      # asks for confirmation; backup goes to ~/.local/state/team-builder/backups
 docker ps -a --filter label=io.team-builder.project
