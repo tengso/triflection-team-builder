@@ -78,7 +78,7 @@ was persuaded.
   locally built images if you want `agy` agents (see the
   [Antigravity CLI agent guide](agy-agent-guide.md)); an Augment session and locally
   built images if you want `auggie` agents (see
-  [Auggie setup](../packaging/README.md#auggie-setup)); GitHub tokens if
+  [Auggie setup](../README.md#set-up-an-auggie-agent)); GitHub tokens if
   agents should push code.
 
 ---
@@ -187,7 +187,7 @@ Harness rules, enforced by the manager:
 | `opencode` | shared (Chat Completions + tools) | **no** | **no** | OpenCode CLI with native ACP (`opencode acp`). |
 | `devin` | Devin account (`harness_credential`) | yes | yes | Devin CLI in ACP mode; the shared provider key is not used. |
 | `agy` | Google OAuth (`team-builder-worker agy-login` in container) | yes | yes | Google Antigravity CLI (`agy acp`), default model `gemini-4-neon-high`; shared provider key is not used. Local image build; see [Antigravity CLI agent guide](agy-agent-guide.md). |
-| `auggie` | Augment session (`harness_credential`) | yes | yes | Auggie CLI in ACP mode; the shared provider key is not used. Models are Augment model names. No published image: build it locally ([Auggie setup](../packaging/README.md#auggie-setup)). |
+| `auggie` | Augment session (`harness_credential`) | yes | yes | Auggie CLI in ACP mode; the shared provider key is not used. Models are Augment model names. No published image: build it locally ([Auggie setup](../README.md#set-up-an-auggie-agent)). |
 
 The harness is fixed after creation — to change it, archive the agent and create
 a new one. A devin or auggie agent's credential can be switched: store the new
@@ -659,7 +659,7 @@ The note lands in the thread, following the skill's format, citing script paths.
 | --- | --- |
 | Agent never answers a mention | Is it a member of that channel? Mission Control → gateway `connected`? `docker logs <project>-agent-<id>` for provider 401/403 or model errors. |
 | COA says the request was refused | Only the owner key can authorise changes; approvals must be a direct reply to the untouched proposal. |
-| "runtime image is not installed" for pi/codex/opencode/devin/agy/auggie | `team-builder upgrade --harness NAME --image REF` or `init --pull-harnesses …` (`agy` and `auggie` use locally built images; see [agy-agent-guide.md](agy-agent-guide.md) and [Auggie setup](../packaging/README.md#auggie-setup)). |
+| "runtime image is not installed" for pi/codex/opencode/devin/agy/auggie | `team-builder upgrade --harness NAME --image REF` or `init --pull-harnesses …` (`agy` and `auggie` use locally built images; see [agy-agent-guide.md](agy-agent-guide.md) and [Auggie setup](../README.md#set-up-an-auggie-agent)). |
 | `agy` agent fails with `Authentication required` (`-32000`) | Complete one-time Google OAuth sign-in on the host: `docker exec -it <project>-agent-<id> team-builder-worker agy-login`. |
 | Codex agent fails on a custom provider | Codex uses the Responses API; the base URL must serve `/responses`. |
 | Pi or OpenCode agent cannot get MCP tools | By design — `pi` and `opencode` have no MCP support here; use `hermes`, `codex`, `devin`, `agy`, or `auggie`. |

@@ -9,6 +9,9 @@ concepts, setup, daily operation, and a worked financial-research team.
 
 ## Install and initialize
 
+> **Want auggie agents?** Releases up to 0.9.2 do not support them. Follow
+> [Set up an auggie agent](#set-up-an-auggie-agent) instead of the steps below.
+
 Requirements: Linux x86-64, Python 3.12+ with pip and venv support, and Docker Engine
 with Compose v2+. The default Buzz and Hermes images are published in GitHub
 Container Registry under `ghcr.io/tengso/triflection-team-builder/`. Installation
@@ -273,15 +276,8 @@ not only chat completions); devin agents use a Devin account and
 honour only the model name. For devin, first store the account key on the host
 with `team-builder credential devin-account`, then ask COA for a devin agent
 with `harness_credential devin-account` — the key value never reaches chat or
-the dashboard. auggie agents authenticate with an Augment session instead of the
-shared provider: run `auggie auth login` and `auggie token print` on a machine
-with a browser, store only the session JSON from its output with
-`team-builder credential augment-account --key-file FILE`, and ask COA for an
-auggie agent with `harness_credential augment-account`. The session reaches the
-agent as `AUGMENT_SESSION_AUTH`; a model, if set, must be an Augment model name
-(`auggie model list`), otherwise `claude-opus-5-5` is used. An expired session is
-replaced by storing it under a new credential name and switching the agent to it
-(see [Switch to a new Augment session](#switch-to-a-new-augment-session)).
+the dashboard. auggie agents use an Augment session instead of the shared
+provider; see [Set up an auggie agent](#set-up-an-auggie-agent).
 
 Harness images are pulled lazily by the manager on first use, or explicitly with
 `team-builder init --pull-harnesses pi,codex,devin,opencode` (or the `--pi-image`,
@@ -340,15 +336,33 @@ start and delivery records as activity.
 
 ### Set up an auggie agent
 
-No published image supports auggie: the v0.8.18 wheel and images do not know the
-harness, and the Auggie CLI license forbids redistributing an auggie image. Run
-every command below on the installation host from a checkout of this repository,
-with its virtual environment active (`. .venv/bin/activate`), not from a release
-installation.
+Releases up to 0.9.2 do not support auggie, and the Auggie CLI license forbids
+redistributing an auggie image, so you build two images from this repository and
+never push the auggie image to a public registry. Run every command below on the
+installation host, except the Augment sign-in, which needs a browser.
+
+You need:
+
+- Linux x86-64, Docker Engine with Compose v2+, Python 3.12+ with venv, and git.
+- A model provider key (OpenRouter, OpenAI, or compatible). COA always runs on
+  Hermes and uses this key; auggie agents do not.
+- An Augment account, and Node.js 20.6+ on the machine where you sign in to it.
+- The owner's Nostr private key from your Buzz app.
+
+#### Get the source
+
+```sh
+git clone https://github.com/tengso/triflection-team-builder.git
+cd triflection-team-builder
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .    # installs the team-builder command from this checkout
+```
+
+Keep this virtual environment active for the commands below.
 
 #### Build the images
 
-Every situation below starts from these two local images. The manager image
+A fresh install and an image upgrade both use these two local images. The manager image
 (`team-builder-hermes:local`) runs the management service; the harness
 image (`team-builder-auggie:local`) runs each auggie agent. Both contain a copy
 of the Team Builder source, so rebuild both after any source change.
@@ -357,7 +371,7 @@ of the Team Builder source, so rebuild both after any source change.
 # Recreate the build contexts from the checked-out revision; the script stops if old ones exist.
 rm -rf .image-build && python packaging/prepare_images.py
 # The published Buzz image (the buzz entry in src/team_builder/resources/images.json).
-BUZZ=ghcr.io/tengso/triflection-team-builder/buzz@sha256:0fe89a77237791717e73f330365a00cd4b057b88ffb3b37765c1bf84102f9f3c
+BUZZ=$(python -c "import json; print(json.load(open('src/team_builder/resources/images.json'))['buzz'])")
 # Recorded in the images so you can tell which commit they were built from.
 REV=$(git rev-parse HEAD)
 # Manager image.
@@ -372,18 +386,7 @@ docker build -f packaging/Dockerfile.harness \
 
 #### Fresh install
 
-1. Get the source and install it into a virtual environment:
-
-   ```sh
-   git clone https://github.com/tengso/triflection-team-builder.git
-   cd triflection-team-builder
-   python3 -m venv .venv && . .venv/bin/activate
-   pip install -e .    # installs the team-builder command from this checkout
-   ```
-
-2. [Build the images](#build-the-images).
-
-3. Create the team with the local images instead of the published ones:
+1. After [building the images](#build-the-images), create the team with the local images instead of the published ones:
 
    ```sh
    team-builder init --bind 0.0.0.0 --port 3100 \
@@ -394,7 +397,7 @@ docker build -f packaging/Dockerfile.harness \
 
    Answer the prompts as in [Install and initialize](#install-and-initialize).
 
-4. Sign in to Augment on any machine with the Auggie CLI
+2. Sign in to Augment on any machine with the Auggie CLI
    (`npm install -g @augmentcode/auggie@1.2.3`):
 
    ```sh
@@ -404,7 +407,7 @@ docker build -f packaging/Dockerfile.harness \
    python3 -m json.tool augment-session.json > /dev/null && echo OK    # must print OK
    ```
 
-5. Copy `augment-session.json` to the installation host, store it, and delete the
+3. Copy `augment-session.json` to the installation host, store it, and delete the
    copy:
 
    ```sh
@@ -415,18 +418,18 @@ docker build -f packaging/Dockerfile.harness \
    The command prints "Ask COA to configure the provider"; for auggie, use the
    name in the next step instead. Stored credentials cannot be changed later.
 
-6. Ask COA in the office, naming the harness and the stored credential, and
+4. Ask COA in the office, naming the harness and the stored credential, and
    approve if COA asks:
 
-   > Create Cody, a coding assistant, in the CCRM Coding channel on the auggie
-   > harness with harness_credential augment-account.
+   > Create a channel called Coding, then create Cody, a coding assistant, in it
+   > on the auggie harness with harness_credential augment-account.
 
    The model defaults to `claude-opus-5-5`; any other model must be an Augment
    model ID from `auggie model list`. For GitHub access, run
    `team-builder github-credential NAME` and tell COA "Assign GitHub credential
    NAME to Cody."
 
-7. Check the agent, then @mention it in its channel:
+5. Check the agent, then @mention it in its channel:
 
    ```sh
    team-builder agent list    # the agent should show as Up (healthy)
@@ -437,7 +440,8 @@ docker build -f packaging/Dockerfile.harness \
 Use this to add auggie to an installation that uses the published images, or to
 pick up source changes in an installation that already runs auggie agents.
 
-1. Update the checkout and the `team-builder` command:
+1. Update the checkout and the `team-builder` command, or
+   [get the source](#get-the-source) if this host has no checkout yet:
 
    ```sh
    git pull
@@ -467,8 +471,8 @@ pick up source changes in an installation that already runs auggie agents.
 Use this when a session expires or is revoked, or to move an agent to another
 Augment account. The same steps switch a devin agent's account key.
 
-1. Sign in and store the new session under a new name (Fresh install, steps 4
-   and 5). Stored credentials cannot be overwritten, so each session needs its
+1. Sign in and store the new session under a new name (Fresh install, steps 2
+   and 3). Stored credentials cannot be overwritten, so each session needs its
    own name, for example `augment-account-2`.
 
 2. Point the agent at it, either on the host:
@@ -506,7 +510,7 @@ team-builder doctor                                             # read-only chec
 - The agent is healthy but never replies, and its log shows
   `AUGMENT_SESSION_AUTH env var could not be parsed`: the stored credential is not
   plain session JSON, usually because the whole `auggie token print` output was
-  saved. Extract the JSON as in [Fresh install](#fresh-install), step 4, store it
+  saved. Extract the JSON as in [Fresh install](#fresh-install), step 2, store it
   under a new name, and switch the agent to it.
 - The agent starts but every turn fails authentication: the Augment session has
   expired or was revoked. See

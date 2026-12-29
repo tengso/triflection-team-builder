@@ -141,63 +141,9 @@ agent's gateway automatically. Check or clear sign-in state later with
 
 ## Auggie setup
 
-No published image supports auggie: v0.8.18 runtime images do not know the
-harness, and the Auggie CLI license forbids redistributing an auggie image. Build
-both the Team Builder runtime and the auggie harness image locally from this
-checkout, and never push either to a public registry. The published Buzz image
-can serve as `BUZZ_IMAGE`, so no local Rust build is needed:
-
-```sh
-python packaging/prepare_images.py
-BUZZ=ghcr.io/tengso/triflection-team-builder/buzz@sha256:0fe89a77237791717e73f330365a00cd4b057b88ffb3b37765c1bf84102f9f3c
-REV=$(git rev-parse HEAD)
-docker build -f packaging/Dockerfile.hermes \
-  --build-arg BUZZ_IMAGE=$BUZZ --build-arg SOURCE_REVISION=$REV \
-  -t team-builder-hermes:local .image-build/hermes
-docker build -f packaging/Dockerfile.harness \
-  --build-arg HARNESS=auggie --build-arg BUZZ_IMAGE=$BUZZ --build-arg SOURCE_REVISION=$REV \
-  -t team-builder-auggie:local .image-build/harness
-```
-
-`BUZZ` is the `buzz` entry in `src/team_builder/resources/images.json`. Install
-the runtime, then the harness image:
-
-```sh
-team-builder upgrade --runtime-image team-builder-hermes:local
-team-builder upgrade --harness auggie --image team-builder-auggie:local
-```
-
-Add `--manager-only` to the first command to update only the manager and keep
-existing worker containers. Rebuild and repeat both steps after changing the
-Team Builder source; the manager recreates running auggie agents from the new
-harness image as it starts. `team-builder agent restart` keeps the old image,
-and agents that are not running must be started through COA.
-
-auggie agents sign in with an Augment session, not the shared provider key. On a
-machine with a browser:
-
-```sh
-auggie auth login
-# Keep only the session JSON; the command also prints usage text around it.
-auggie token print | sed -n "s/^SESSION='\(.*\)'\$/\1/p" > augment-session.json
-python3 -m json.tool augment-session.json > /dev/null && echo OK    # must print OK
-```
-
-Copy the file to the installation host, store it, and delete the copy:
-
-```sh
-team-builder credential augment-account --key-file augment-session.json
-rm augment-session.json
-```
-
-Then ask COA for an auggie agent with `harness_credential augment-account`. The
-session reaches the agent as `AUGMENT_SESSION_AUTH` and never appears in chat or
-the dashboard. Agent models are Augment model IDs from `auggie model list --json`
-(for example `claude-opus-5-5`, the default when no model is set). When the
-session expires the agent's turns fail authentication; store a fresh session
-under a new credential name, because existing credential IDs cannot be
-overwritten, then switch the agent to it with
-`team-builder harness-credential AGENT --credential NAME` or by asking COA.
+The auggie image is built locally from `Dockerfile.harness` with `HARNESS=auggie`.
+Build, installation, sign-in and troubleshooting steps are in
+[Set up an auggie agent](../README.md#set-up-an-auggie-agent).
 
 ## MinIO dependency mirrors
 
