@@ -134,7 +134,9 @@ machine with a browser:
 
 ```sh
 auggie auth login
-auggie token print > augment-session.json
+# Keep only the session JSON; the command also prints usage text around it.
+auggie token print | sed -n "s/^SESSION='\(.*\)'\$/\1/p" > augment-session.json
+python3 -m json.tool augment-session.json > /dev/null && echo OK    # must print OK
 ```
 
 Copy the file to the installation host, store it, and delete the copy:

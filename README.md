@@ -271,7 +271,7 @@ with `team-builder credential devin-account`, then ask COA for a devin agent
 with `harness_credential devin-account` — the key value never reaches chat or
 the dashboard. auggie agents authenticate with an Augment session instead of the
 shared provider: run `auggie auth login` and `auggie token print` on a machine
-with a browser, store the printed session JSON with
+with a browser, store only the session JSON from its output with
 `team-builder credential augment-account --key-file FILE`, and ask COA for an
 auggie agent with `harness_credential augment-account`. The session reaches the
 agent as `AUGMENT_SESSION_AUTH`; a model, if set, must be an Augment model name
@@ -347,7 +347,9 @@ docker build -f packaging/Dockerfile.harness \
 
    ```sh
    auggie auth login                             # browser sign-in; add --json to paste the response instead
-   auggie token print > augment-session.json     # the session JSON that the agent uses
+   # Keep only the session JSON; the command also prints usage text around it.
+   auggie token print | sed -n "s/^SESSION='\(.*\)'\$/\1/p" > augment-session.json
+   python3 -m json.tool augment-session.json > /dev/null && echo OK    # must print OK
    ```
 
 5. Copy `augment-session.json` to the installation host, store it, and delete the
@@ -449,6 +451,11 @@ team-builder doctor                                             # read-only chec
   Run `team-builder upgrade --harness auggie --image team-builder-auggie:local`.
 - `Unknown named credential`: COA named a credential that was not stored. Store
   it with `team-builder credential` and ask COA again.
+- The agent is healthy but never replies, and its log shows
+  `AUGMENT_SESSION_AUTH env var could not be parsed`: the stored credential is not
+  plain session JSON, usually because the whole `auggie token print` output was
+  saved. Extract the JSON as in [Fresh install](#fresh-install), step 4, store it
+  under a new name, and switch the agent to it.
 - The agent starts but every turn fails authentication: the Augment session has
   expired or was revoked. See
   [Switch to a new Augment session](#switch-to-a-new-augment-session).
