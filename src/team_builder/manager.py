@@ -333,6 +333,10 @@ class Manager:
             from .github_access import configure
 
             return configure(self, op)
+        if action == "configure_harness_credential":
+            from .credentials import assign_harness_credential
+
+            return assign_harness_credential(self, op)
         if action == "link_github_repository":
             return link_github_repository(self, op)
         if action in ("create_project", "update_project", "delete_project"):
@@ -727,6 +731,7 @@ class Manager:
                         "channel_ids",
                         "model",
                         "github_credential",
+                        "harness_credential",
                         "deployments",
                         "release_agent",
                     )

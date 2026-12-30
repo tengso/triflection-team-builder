@@ -53,22 +53,21 @@ def serve(manager, address=("0.0.0.0", 8088)):
                         {"error": detail},
                     )
                 return
-            local_github = self.path == "/operator/github-access"
-            local_attest = self.path == "/operator/attest-agent"
-            from .attestation import operator_apply as attest_apply
-            from .attestation import operator_token as attest_token
-            from .github_access import operator_apply, operator_token
+            from . import attestation, credentials, github_access
 
-            expected_token = (
-                operator_token(manager.secrets)
-                if local_github
-                else attest_token(manager.secrets)
-                if local_attest
-                else manager.secrets["token"]
-            )
+            local = {
+                "/operator/github-access": github_access,
+                "/operator/attest-agent": attestation,
+                "/operator/harness-credential": credentials,
+            }.get(self.path)
             if not hmac.compare_digest(
                 self.headers.get("Authorization", ""),
-                "Bearer " + expected_token,
+                "Bearer "
+                + (
+                    local.operator_token(manager.secrets)
+                    if local
+                    else manager.secrets["token"]
+                ),
             ):
                 self.answer(403, {"error": "COA authentication required"})
                 return
@@ -78,12 +77,8 @@ def serve(manager, address=("0.0.0.0", 8088)):
                     raise ValueError("Invalid request size")
                 body = json.loads(self.rfile.read(length))
                 with manager.lock:
-                    if local_github:
-                        result = operator_apply(manager, **body)
-                        self.answer(200, result)
-                        return
-                    if local_attest:
-                        result = attest_apply(manager, **body)
+                    if local:
+                        result = local.operator_apply(manager, **body)
                         self.answer(200, result)
                         return
                     methods = {

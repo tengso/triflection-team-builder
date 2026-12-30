@@ -355,7 +355,7 @@ def build_gateway_argv(acp, state, managed, env):
         str(idle),
     ]
     # buzz-acp's --agent-args default is "acp"; always pass it explicitly.
-    argv += ["--agent-args", ",".join(acp[1:])]
+    argv.append("--agent-args=" + ",".join(acp[1:]))
     if (managed / "rules.toml").exists():
         argv += ["--subscribe", "config", "--config", "/run/team/rules.toml"]
     observer_opt = env.get("BUZZ_ACP_RELAY_OBSERVER", "").strip().lower()

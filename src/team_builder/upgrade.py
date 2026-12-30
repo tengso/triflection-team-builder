@@ -118,7 +118,8 @@ def upgrade(
                 timeout=360,
             )
             print(
-                f"{harness} harness image updated; running {harness} agents pick it up on restart."
+                f"{harness} harness image updated; the manager recreates running {harness} agents "
+                "from it as it starts. Ask COA to start agents that are not running."
             )
             return
         if manager_only:
@@ -134,7 +135,7 @@ def upgrade(
             config["runtime_image"] = runtime
             config.pop("manager_image", None)
             config["images"]["hermes"] = runtime
-            for name in ("pi", "codex", "devin", "opencode", "agy"):
+            for name in ("pi", "codex", "devin", "opencode", "agy", "auggie"):
                 # Harness images are resolved lazily on first agent start.
                 if not config["images"].get(name) and PUBLISHED_IMAGES.get(name):
                     config["images"][name] = PUBLISHED_IMAGES[name]

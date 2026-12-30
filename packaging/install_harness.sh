@@ -64,6 +64,12 @@ devin)
     rm -rf /tmp/devin.tar.gz /tmp/devin-cli
     devin --version
     ;;
+auggie)
+    install_node
+    npm install -g "@augmentcode/auggie@$(field auggie version)"
+    npm cache clean --force
+    auggie --version
+    ;;
 agy)
     curl -fsSL --retry 3 "$(field agy url)" -o /tmp/agy.tar.gz
     echo "$(field agy sha512)  /tmp/agy.tar.gz" | sha512sum -c -

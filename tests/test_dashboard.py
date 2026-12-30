@@ -124,6 +124,7 @@ def test_http_boundary(observer):
             for path in (
                 "/execute",
                 "/operator/github-access",
+                "/operator/harness-credential",
                 PREFIX + "/execute",
                 PREFIX + "/restart",
             ):

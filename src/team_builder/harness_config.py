@@ -166,6 +166,38 @@ class Devin:
             )
 
 
+class Auggie:
+    name = "auggie"
+    config_path = Path(".augment/settings.json")
+    skills_root = Path(".augment/skills")
+    instructions_path = Path(".augment/rules/team-builder.md")
+
+    def write_config(self, config, home):
+        settings = {}
+        if config.get("model"):
+            settings["defaultModel"] = config["model"]
+        servers = {}
+        for name, server in config.get("mcp_servers", {}).items():
+            if "url" in server:
+                entry = {"type": "http", "url": server["url"]}
+                if server.get("headers"):
+                    entry["headers"] = dict(server["headers"])
+            else:
+                entry = {
+                    "command": server["command"],
+                    "args": list(server.get("args", [])),
+                }
+                if server.get("env"):
+                    entry["env"] = dict(server["env"])
+            servers[name] = entry
+        if servers:
+            settings["mcpServers"] = servers
+        path = home / self.config_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(settings, indent=2) + "\n")
+        path.chmod(0o600)
+
+
 class OpenCode:
     name = "opencode"
     config_path = Path(".config/opencode/opencode.json")
@@ -264,6 +296,7 @@ DRIVERS = {
     "devin": Devin(),
     "opencode": OpenCode(),
     "agy": Agy(),
+    "auggie": Auggie(),
 }
 
 

@@ -61,7 +61,7 @@ docker build -f packaging/Dockerfile.hermes \
 docker build -f packaging/Dockerfile.harness \
   --build-arg HARNESS=pi --build-arg BUZZ_IMAGE=team-builder-buzz:local \
   -t team-builder-pi:local .image-build/harness
-# Repeat with HARNESS=codex / HARNESS=devin / HARNESS=opencode / HARNESS=agy for those runtimes.
+# Repeat with HARNESS=codex / HARNESS=devin / HARNESS=opencode / HARNESS=agy / HARNESS=auggie for those runtimes.
 BUZZ_IMAGE=team-builder-buzz:local HERMES_IMAGE=team-builder-hermes:local \
   PI_IMAGE=team-builder-pi:local \
   python tests/integration/bootstrap_images.py
@@ -92,7 +92,9 @@ adapter carries the `@openai/codex` runtime, whose resolved version is recorded
 in `/usr/share/team-builder/codex-runtime.txt`); the devin image uses
 `devin acp`; the local `agy` image installs the pinned Linux `x86_64` Google
 Antigravity CLI (`agy`) verified by SHA-512 and runs `agy acp` behind the Team
-Builder ACP model/prompt bridge. COA's unmentioned owner-office messages come from a `rules.toml`
+Builder ACP model/prompt bridge. The auggie image installs the pinned
+`@augmentcode/auggie` from npm and runs `auggie --acp`; its license prohibits
+redistribution, so it is also built locally only. COA's unmentioned owner-office messages come from a `rules.toml`
 subscription rendered into its bundle, not a source patch.
 
 ## Antigravity CLI (`agy`) setup
@@ -136,6 +138,12 @@ agent's gateway automatically. Check or clear sign-in state later with
 `docker exec <project>-agent-<id> agy login --status` or
 `docker exec <project>-agent-<id> agy logout`. Full operator walkthrough:
 [docs/agy-agent-guide.md](../docs/agy-agent-guide.md).
+
+## Auggie setup
+
+The auggie image is built locally from `Dockerfile.harness` with `HARNESS=auggie`.
+Build, installation, sign-in and troubleshooting steps are in
+[Set up an auggie agent](../README.md#set-up-an-auggie-agent).
 
 ## MinIO dependency mirrors
 

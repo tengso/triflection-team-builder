@@ -761,6 +761,9 @@ def test_generic_acp_progress_shim_and_proxy_for_all_harnesses(tmp_path):
             shim_body = Path(wrapped[0]).read_text()
             assert "-m team_builder.worker acp-proxy" in shim_body
             assert os.stat(wrapped[0]).st_mode & 0o777 == 0o700
+        # buzz-acp rejects a separate "--acp" value as an unknown option of its own.
+        argv = worker.build_gateway_argv(wrapped, tmp_path, tmp_path, {})
+        assert "--agent-args=" + ",".join(spec["acp"][1:]) in argv
 
         # TEAM_BUILDER_PROGRESS=0 bypasses the shim cleanly.
         bypassed = worker.prepare_acp_command(

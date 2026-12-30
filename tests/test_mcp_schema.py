@@ -72,7 +72,7 @@ def test_project_operations_are_visible_and_serialized_in_mcp(monkeypatch):
 
 def test_harness_schema_and_validation():
     schema = json.dumps(CreateAgent.model_json_schema())
-    for harness in ("hermes", "pi", "codex", "devin", "opencode", "agy"):
+    for harness in ("hermes", "pi", "codex", "devin", "opencode", "agy", "auggie"):
         assert harness in schema
     assert "harness_credential" in schema
     with pytest.raises(ValidationError, match="harness_credential is required"):
@@ -83,6 +83,15 @@ def test_harness_schema_and_validation():
             instructions="i",
             channels=["c"],
             harness="devin",
+        )
+    with pytest.raises(ValidationError, match="harness_credential is required"):
+        CreateAgent(
+            action="create_agent",
+            id="a",
+            name="A",
+            instructions="i",
+            channels=["c"],
+            harness="auggie",
         )
     for harness in ("hermes", "agy"):
         with pytest.raises(ValidationError, match="not accepted for other harnesses"):
@@ -109,3 +118,20 @@ def test_harness_schema_and_validation():
             ]
         )[0]
         assert op.model_dump(exclude_none=True)["harness"] == harness
+
+
+def test_harness_credential_switch_requires_a_name():
+    op = Operations.validate_python(
+        [
+            {
+                "action": "configure_harness_credential",
+                "agent": "aug",
+                "credential": "augment-account-2",
+            }
+        ]
+    )[0]
+    assert op.model_dump()["credential"] == "augment-account-2"
+    with pytest.raises(ValidationError):
+        Operations.validate_python(
+            [{"action": "configure_harness_credential", "agent": "aug"}]
+        )
