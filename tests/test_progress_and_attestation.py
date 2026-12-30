@@ -991,3 +991,88 @@ def test_pre_attested_pool_enables_relay_observer_by_default_for_all_harnesses(
         "owner_attested"
     ] is True
     assert manager.inspect()["attested_pool_available"] == attestation.DEFAULT_POOL_SIZE
+
+
+def test_tool_labels_are_short_and_readable():
+    from team_builder.acp_progress import _tool_label
+
+    cmd = (
+        "terminal: cd /work && /work/bin/beacon-intel news --ticker GOOGL "
+        "--hours 720 --limit 80"
+    )
+    assert _tool_label(cmd, "execute") == (
+        "Ran `beacon-intel news --ticker GOOGL --hours 720 --limit 80`"
+    )
+    assert _tool_label("read: /work/.googl.json", "read") == "Read `.googl.json`"
+    assert (
+        _tool_label("write: /work/.buzz-reply.md", "edit") == "Wrote `.buzz-reply.md`"
+    )
+    assert _tool_label("Web search: futu WAF", "") == "Web search `futu WAF`"
+    assert _tool_label("", "fetch") == "Fetched"
+    long = _tool_label("terminal: " + "x" * 200, "execute")
+    assert long.endswith("…`") and len(long) < 80
+    assert "sk-" not in _tool_label(
+        "terminal: curl -H 'Authorization: Bearer sk-abc123456789'"
+    )
+
+
+def test_work_log_card_has_one_bullet_per_step_and_a_step_count():
+    """Happy Valley 2026-12-30: each line read '- • `terminal: cd /work && /work/bin/…`'
+    (Markdown bullet + literal bullet, long inline code wrapping into blocks)."""
+    now = [100.0]
+    calls = []
+
+    def fake_buzz(argv, stdin_text=None):
+        calls.append((list(argv), stdin_text))
+        if argv[:3] == ["buzz", "messages", "send"]:
+            return 0, json.dumps({"accepted": True, "event_id": "e" * 64})
+        return 0, "{}"
+
+    tracker = agy_acp.ProgressTracker(
+        buzz_runner=fake_buzz,
+        clock=lambda: now[0],
+        enabled=True,
+        tick_interval=60.0,
+    )
+    params = {
+        "prompt": [
+            {
+                "type": "text",
+                "text": 'Tags: [["h","d5a99dd3-87ec-52a7-a16e-76e2e6b17bce"]]\n'
+                f"Event ID: {'a' * 64}\n",
+            }
+        ]
+    }
+    try:
+        tracker.start_turn(1, params)
+        titles = [
+            "terminal: cd /work && /work/bin/beacon-intel news --ticker GOOGL",
+            "read: /work/.googl.json",
+        ] + [
+            f"terminal: cd /work && /work/bin/beacon-intel news --hours {h}"
+            for h in (1, 2, 3, 4, 5)
+        ]
+        for n, title in enumerate(titles):
+            tracker.on_update(
+                {"sessionUpdate": "tool_call", "toolCallId": f"t{n}", "title": title}
+            )
+            tracker.on_update(
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": f"t{n}",
+                    "status": "failed" if n == 1 else "completed",
+                }
+            )
+        now[0] += 36.0
+        tracker.sync()
+        tracker.finish_turn(1, ok=True)
+        tracker.sync()
+        final = calls[-1][0][6]
+        lines = final.splitlines()
+        assert lines[0] == "✅ **Work log** *(completed in 36s)* · 7 steps"
+        assert lines[1] == "- *+1 earlier*"
+        assert lines[2] == "- ⚠️ Read `.googl.json`"
+        assert lines[3] == "- Ran `beacon-intel news --hours 1`"
+        assert "•" not in final and "cd /work" not in final and "/work/bin" not in final
+    finally:
+        tracker.close()
