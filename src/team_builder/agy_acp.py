@@ -45,7 +45,9 @@ NON_INTERACTIVE_NOTE = (
     "your checklist and active tool to your Buzz profile status (buzz users "
     "set-status) and a single live-edited thread progress card (buzz messages "
     "edit). You may also edit a previously sent message in place with buzz "
-    "messages edit --event <id> --content - when updating a status message.\n"
+    'messages edit --event <id> --content "$(cat /work/.buzz-reply.md)" when '
+    "updating a status message (edit has no stdin form: --content - would "
+    "replace the message with a literal '-').\n"
 )
 PROXY_VARS = (
     "HTTP_PROXY",

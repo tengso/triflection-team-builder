@@ -52,7 +52,9 @@ LONG_TASK_PROGRESS_NOTE = (
     "(buzz users set-status) and a single live-edited thread progress card "
     "(buzz messages edit). Do not post separate interim status replies in chat "
     "unless asked; you may also edit a previously sent message in place with "
-    "buzz messages edit --event <id> --content - when needed.\n"
+    'buzz messages edit --event <id> --content "$(cat /work/.buzz-reply.md)" when '
+    "needed (edit takes the text as an argument; it has no stdin form, so "
+    "--content - would replace the message with a literal '-').\n"
 )
 
 
