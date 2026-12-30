@@ -88,7 +88,7 @@ was persuaded.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.2/buzz_team_builder-0.9.2-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.5/buzz_team_builder-0.9.5-py3-none-any.whl'
 team-builder init --bind 0.0.0.0 --port 3100
 ```
 
@@ -256,6 +256,37 @@ Practical notes:
   push branches and open pull requests there (section 7).
 - If an agent goes quiet, check Mission Control (gateway state `connected`?) or
   `docker logs <project>-agent-<id>` on the host.
+
+### Live progress, status cards, and Buzz Activity observer (all harnesses)
+
+Every managed agent harness (`hermes`, `pi`, `codex`, `opencode`, `devin`,
+`agy`, and `auggie`) enables three live progress mechanisms by default:
+
+1. **Automatic NIP-38 profile status & single live-edited thread progress card:**
+   An out-of-band ACP progress proxy sits between `buzz-acp` and the harness
+   adapter (preserving adapter basenames so Pi and Codex runtime overrides remain
+   intact). On multi-step or multi-minute turns, it automatically mirrors the
+   agent's ACP plan/todo checklist and active tools to `buzz users set-status`
+   (after ~10s, cleared when the turn finishes) and maintains **one** in-place
+   editable thread progress card (`buzz messages edit` every ~20s after ~25s,
+   finalizing to `✅ Work log`). Set `TEAM_BUILDER_PROGRESS=0` to disable.
+2. **90-minute turn idle budget & Mission Control telemetry:**
+   Worker gateways run `buzz-acp` with `--idle-timeout 5400` (clamped under
+   `--max-turn-duration 7200`) and report live `Active tasks` counts and
+   sanitized `acp::tool` entries to Mission Control.
+3. **Native Buzz Desktop & Mobile Activity drawer (`--relay-observer`):**
+   During `team-builder init`, Team Builder pre-attests **Chief of Agents** plus a
+   pool of 16 future worker identities using your one-time owner key (which is
+   still never stored on disk), and publishes `kind: 10100` runtime status
+   records (`"online"` / `"offline"`). Every newly created worker agent across
+   all harnesses automatically consumes a pre-attested identity, materializes
+   NIP-OA ownership on the relay, and runs `buzz-acp --relay-observer` out of the
+   box. To upgrade pre-existing workers or top up the pool later, run:
+   ```sh
+   team-builder agent attest --all
+   # Or top up N future pre-attested worker slots directly:
+   team-builder agent attest --pool 16
+   ```
 
 ---
 
@@ -488,7 +519,7 @@ PM owns the team; a quant developer joins as a human member.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.2/buzz_team_builder-0.9.2-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.5/buzz_team_builder-0.9.5-py3-none-any.whl'
 printf '%s\n' 'sk-or-v1-…' > ~/openrouter.key && chmod 600 ~/openrouter.key
 # owner.key holds the PM's Nostr secret (hex or nsec)
 team-builder init --non-interactive --name "Alpha Desk" \

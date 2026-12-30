@@ -132,8 +132,12 @@ def main():
 
     agent = wait_for("owner-approved agent is running", ready_agent, timeout=360)
     profile = buzz.head(0, agent["pubkey"])
-    registration = buzz.head(30177, coa, agent["pubkey"])
-    assert tags(profile, "auth")[0][0] == coa
+    runtime_profile = buzz.head(10100, agent["pubkey"])
+    expected_owner = config["owner"] if agent.get("owner_attested") else coa
+    registration = buzz.head(30177, expected_owner, agent["pubkey"])
+    assert tags(profile, "auth")[0][0] == expected_owner
+    assert runtime_profile is not None
+    assert json.loads(runtime_profile["content"])["status"] == "online"
     assert json.loads(registration["content"])["parallelism"] == 1
     dev = next(c for c in rpc("/inspect", {})["channels"] if c["id"] == "smoke-dev")[
         "uuid"

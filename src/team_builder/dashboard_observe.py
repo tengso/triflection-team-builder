@@ -50,6 +50,14 @@ class Redactor:
             except (OSError, ValueError):
                 pass
         try:
+            values.extend(
+                item.get("secret", "")
+                for item in json.loads((root / "attested_pool.json").read_text())
+                if isinstance(item, dict) and isinstance(item.get("secret"), str)
+            )
+        except (OSError, ValueError):
+            pass
+        try:
             with sqlite3.connect(
                 (root / "registry.sqlite3").as_uri() + "?mode=ro", uri=True, timeout=0.1
             ) as db:
@@ -318,6 +326,9 @@ def gateway(root, identifier, container, agent=None):
         out["stale"] = not out["responsive"]
         if out["responsive"]:
             out["buzz"] = buzz.get("state", "unknown")
+            active = state.get("active_tasks")
+            if type(active) is int and active >= 0:
+                out["active_tasks"] = active
     except (OSError, ValueError, KeyError, TypeError):
         if container.get("status") == "running":
             out["responsive"] = False
@@ -517,10 +528,18 @@ class Observer:
             out["container"] = self.container(name)
             out["gateway"] = gateway(self.root, identifier, out["container"], item)
             out["activity"] = agent_activity(self.root, identifier, item)
+            tag = item.get("auth_tag")
             out["owner"] = (
-                self.config["owner"]
-                if identifier == "coa"
-                else self.config.get("coa_pubkey")
+                tag[1]
+                if isinstance(tag, list)
+                and len(tag) >= 2
+                and isinstance(tag[1], str)
+                and len(tag[1]) == 64
+                else (
+                    self.config["owner"]
+                    if identifier == "coa"
+                    else self.config.get("coa_pubkey")
+                )
             )
             from .runtime import model_of
 

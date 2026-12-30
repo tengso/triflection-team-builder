@@ -533,9 +533,25 @@ def initialize(root, args):
             canonical_origin=config["advertised_url"],
         )
         owner.replace(30177, [["d", public(stored["coa"])]], policy("Chief of Agents"))
+        from .attestation import DEFAULT_POOL_SIZE, mint_pool, read_pool, write_pool
+
+        if not read_pool(root):
+            write_pool(root, mint_pool(owner, owner_secret, DEFAULT_POOL_SIZE))
         del owner
     elif registration["content"] != policy("Chief of Agents"):
         raise ValueError("COA registration differs from the expected bootstrap policy")
+    elif owner_secret is not None:
+        from .attestation import DEFAULT_POOL_SIZE, mint_pool, read_pool, write_pool
+
+        if not read_pool(root):
+            owner = Buzz(
+                origin,
+                owner_secret,
+                config["relay"],
+                canonical_origin=config["advertised_url"],
+            )
+            write_pool(root, mint_pool(owner, owner_secret, DEFAULT_POOL_SIZE))
+            del owner
     owner_secret = None
     print("Starting Chief of Agents and verifying gateway connectivity…", flush=True)
     Installation(root).compose_up("manager", wait=300)
@@ -593,6 +609,19 @@ def lifecycle_command(args):
     elif args.command == "logs":
         raise SystemExit(team.logs(args.target, args.follow, args.tail, args.since))
     elif args.command == "agent":
+        if args.action == "attest":
+            from .attestation import attest_command
+
+            attest_command(
+                args.state_dir,
+                args.id,
+                all_agents=getattr(args, "all", False),
+                pool=getattr(args, "pool", None),
+                owner_key_file=getattr(args, "owner_key_file", None),
+                request_id=getattr(args, "request_id", None),
+                non_interactive=getattr(args, "non_interactive", False),
+            )
+            return
         if args.action != "list" and not args.id:
             raise ValueError("Name the agent, e.g. team-builder agent restart cody")
         team.agent(args.action, args.id)
@@ -768,8 +797,36 @@ def parser():
             item.add_argument("--tail", type=int, default=200)
             item.add_argument("--since", help="e.g. 10m, 2h or 2026-10-11T08:00")
         if name == "agent":
-            item.add_argument("action", choices=("list", "start", "stop", "restart"))
+            item.add_argument(
+                "action", choices=("list", "start", "stop", "restart", "attest")
+            )
             item.add_argument("id", nargs="?", help="Agent ID, e.g. cody")
+            item.add_argument(
+                "--all",
+                action="store_true",
+                help="With attest: sign direct owner attestation for every non-archived agent and top up the pre-attested pool",
+            )
+            item.add_argument(
+                "--pool",
+                type=int,
+                default=None,
+                help="With attest: pre-attest N worker identities so future agents enable relay-observer by default",
+            )
+            item.add_argument(
+                "--owner-key-file",
+                default=os.environ.get("TEAM_BUILDER_OWNER_KEY_FILE"),
+                help="With attest: private file containing the human owner Nostr key",
+            )
+            item.add_argument(
+                "--request-id",
+                default=None,
+                help="With attest: reuse this UUID when retrying an interrupted request",
+            )
+            item.add_argument(
+                "--non-interactive",
+                action="store_true",
+                help="With attest: fail instead of prompting when --owner-key-file is omitted",
+            )
         if name == "export-credentials":
             item.add_argument("--output", required=True, help="New private file")
         if name == "import-credentials":

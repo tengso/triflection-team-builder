@@ -9,7 +9,7 @@ concepts, setup, daily operation, and a worked financial-research team.
 
 ## Install and initialize
 
-> **Want auggie agents?** Releases up to 0.9.2 do not support them. Follow
+> **Want auggie agents?** Releases up to 0.9.5 do not support them. Follow
 > [Set up an auggie agent](#set-up-an-auggie-agent) instead of the steps below.
 
 Requirements: Linux x86-64, Python 3.12+ with pip and venv support, and Docker Engine
@@ -21,7 +21,7 @@ image IDs. It does not need Rust, a Hermes checkout, or a local Docker build.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.2/buzz_team_builder-0.9.2-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.5/buzz_team_builder-0.9.5-py3-none-any.whl'
 team-builder init \
   --bind 0.0.0.0 \
   --port 3100
@@ -44,10 +44,13 @@ such as `TEAM_BUILDER_STATE_DIR` or `TEAM_BUILDER_MODEL`. The provider credentia
 also supports `TEAM_BUILDER_PROVIDER_KEY`. Private keys are never command-line
 values. Protect input files; the CLI does not delete files you supply.
 
-The owner key is used only in the CLI process to authorize and register COA. It
-is never written into installation state, the registry, logs, or containers.
-Subsequent agents are owned by COA, not directly by the human owner. The provider
-credential is stored privately and shared with each agent runtime.
+The owner key is used only in the CLI process to authorize and register COA (and
+pre-attest a pool of worker identities so new agents enable native Buzz live
+activity streaming by default). It is never written into installation state, the
+registry, logs, or containers. If the pre-attested pool is exhausted, subsequent
+agents fall back to COA attestation until replenished with
+`team-builder agent attest --all`. The provider credential is stored privately
+and shared with each agent runtime.
 
 To use your own images, pass `--buzz-image` and `--runtime-image`. For an unbundled
 Hermes base with the ACP adapter and `buzz` CLI, use `--hermes-image`
@@ -336,7 +339,7 @@ start and delivery records as activity.
 
 ### Set up an auggie agent
 
-Releases up to 0.9.2 do not support auggie, and the Auggie CLI license forbids
+Releases up to 0.9.5 do not support auggie, and the Auggie CLI license forbids
 redistributing an auggie image, so you build two images from this repository and
 never push the auggie image to a public registry. Run every command below on the
 installation host, except the Augment sign-in, which needs a browser.

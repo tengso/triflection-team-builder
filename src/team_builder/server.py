@@ -53,10 +53,11 @@ def serve(manager, address=("0.0.0.0", 8088)):
                         {"error": detail},
                     )
                 return
-            from . import credentials, github_access
+            from . import attestation, credentials, github_access
 
             local = {
                 "/operator/github-access": github_access,
+                "/operator/attest-agent": attestation,
                 "/operator/harness-credential": credentials,
             }.get(self.path)
             if not hmac.compare_digest(
