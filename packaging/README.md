@@ -26,7 +26,7 @@ builder code. The manager and Hermes agents share the Hermes runtime by default.
 Run the **Publish images** workflow with a new semantic version:
 
 ```sh
-gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.4
+gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.5
 ```
 
 The workflow downloads the exact upstream commits in `sources.json`, applies the

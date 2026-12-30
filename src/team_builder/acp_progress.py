@@ -48,6 +48,47 @@ def _sanitize_label(value, limit=96):
     return cleaned
 
 
+_VERBS = {
+    "terminal": "Ran",
+    "execute": "Ran",
+    "bash": "Ran",
+    "shell": "Ran",
+    "read": "Read",
+    "edit": "Wrote",
+    "write": "Wrote",
+    "delete": "Deleted",
+    "move": "Moved",
+    "search": "Searched",
+    "grep": "Searched",
+    "fetch": "Fetched",
+    "think": "Thought",
+}
+_CD_PREFIX = re.compile(r"^(?:cd\s+\S+\s*(?:&&|;)\s*)+")
+_ABS_PATH = re.compile(r"(?<![\w.-])/(?:[\w.@+-]+/)+([\w.@+-]+)")
+
+
+def _tool_label(raw_title, kind="", limit=60):
+    """Short, readable card line for one tool call: a verb for its kind and the gist
+    ("Ran `beacon-intel news --ticker GOOGL …`", "Read `.googl.json`")."""
+    title = _sanitize_label(raw_title, 400)
+    head, sep, rest = title.partition(": ")
+    key = head.strip().lower()
+    if sep and (key in _VERBS or len(key) <= 24):
+        detail = rest
+    else:
+        key, detail = str(kind or "").strip().lower(), title
+    verb = _VERBS.get(key) or (
+        head.strip()[:1].upper() + head.strip()[1:] if sep and key else ""
+    )
+    detail = _CD_PREFIX.sub("", detail.strip())
+    detail = _ABS_PATH.sub(r"\1", detail)
+    if not detail:
+        return verb or "Tool call"
+    if len(detail) > limit:
+        detail = detail[: limit - 1].rstrip() + "…"
+    return f"{verb} `{detail}`" if verb else f"`{detail}`"
+
+
 def _format_elapsed(seconds):
     total = max(0, int(seconds))
     if total < 60:
@@ -175,6 +216,8 @@ class ProgressTracker:
                 "active_tools": {},
                 "current_tool": "",
                 "recent_tools": [],
+                "tool_count": 0,
+                "failed_tools": set(),
                 "agent_replied": False,
                 "status_set": False,
                 "last_status": "",
@@ -220,9 +263,9 @@ class ProgressTracker:
                     return
                 if any(m in combined for m in _INTERNAL_DELIVERY_MARKERS):
                     return
-                tool_kind = _sanitize_label(update.get("kind") or "", 24)
-                label = _sanitize_label(raw_title, 90) or tool_kind or "tool execution"
+                label = _tool_label(raw_title, update.get("kind") or "")
                 tool_id = str(update.get("toolCallId") or "")
+                turn["tool_count"] += 1
                 if tool_id:
                     turn["active_tools"][tool_id] = label
                 turn["current_tool"] = label
@@ -245,7 +288,7 @@ class ProgressTracker:
                     and status
                     not in ("completed", "done", "failed", "error", "cancelled")
                 ):
-                    refined = _sanitize_label(raw_title, 90)
+                    refined = _tool_label(raw_title, update.get("kind") or "")
                     if refined:
                         if tool_id:
                             turn["active_tools"][tool_id] = refined
@@ -262,7 +305,9 @@ class ProgressTracker:
                     "error",
                     "cancelled",
                 ):
-                    turn["active_tools"].pop(tool_id, None)
+                    ended = turn["active_tools"].pop(tool_id, None)
+                    if ended and status in ("failed", "error"):
+                        turn["failed_tools"].add(ended)
                     if turn["active_tools"]:
                         turn["current_tool"] = list(turn["active_tools"].values())[-1]
 
@@ -276,6 +321,7 @@ class ProgressTracker:
                 **self._turn,
                 "steps": list(self._turn["steps"]),
                 "recent_tools": list(self._turn["recent_tools"]),
+                "failed_tools": set(self._turn["failed_tools"]),
                 "finished_at": self.clock(),
             }
             self._turn = None
@@ -304,6 +350,7 @@ class ProgressTracker:
                     **self._turn,
                     "steps": list(self._turn["steps"]),
                     "recent_tools": list(self._turn["recent_tools"]),
+                    "failed_tools": set(self._turn["failed_tools"]),
                     "finished_at": self.clock(),
                 }
                 self._jobs.put(("finalize", snapshot, False))
@@ -345,6 +392,9 @@ class ProgressTracker:
             header = f"✅ **Work log** *(completed in {timer})*"
         else:
             header = f"⏹️ **Work log** *(interrupted after {timer})*"
+        count = snap.get("tool_count", 0)
+        if count and not snap["steps"]:
+            header += f" · {count} step{'s' if count != 1 else ''}"
         lines = [header]
         if snap["steps"]:
             for title, status in snap["steps"]:
@@ -355,11 +405,17 @@ class ProgressTracker:
                 )
                 lines.append(f"- {box} {title}")
         elif snap["recent_tools"]:
+            earlier = count - len(snap["recent_tools"])
+            if earlier > 0:
+                lines.append(f"- *+{earlier} earlier*")
+            failed = snap.get("failed_tools") or set()
             for tool in snap["recent_tools"]:
-                marker = "▶" if final is None and tool == snap["current_tool"] else "•"
-                lines.append(f"- {marker} `{tool}`")
-        if final is None and snap["current_tool"]:
-            lines.append(f"*Current activity:* `{snap['current_tool']}`")
+                if final is None and tool == snap["current_tool"]:
+                    lines.append(f"- ▶ {tool}")
+                else:
+                    lines.append(f"- ⚠️ {tool}" if tool in failed else f"- {tool}")
+        if final is None and snap["current_tool"] and snap["steps"]:
+            lines.append(f"*Current activity:* {snap['current_tool']}")
         return "\n".join(lines) + "\n"
 
     def _tick_active_turn(self):
@@ -397,6 +453,7 @@ class ProgressTracker:
                 **turn,
                 "steps": list(turn["steps"]),
                 "recent_tools": list(turn["recent_tools"]),
+                "failed_tools": set(turn["failed_tools"]),
             }
             turn_id = turn["id"]
 
