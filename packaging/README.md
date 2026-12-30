@@ -2,10 +2,10 @@
 
 Repository: https://github.com/tengso/triflection-team-builder
 
-The [0.9.5 image build](https://github.com/tengso/triflection-team-builder/actions/runs/52680172879)
+The [0.9.6 image build](https://github.com/tengso/triflection-team-builder/actions/runs/52755343960)
 published six Linux amd64 images. The installer pins the verified image digests
 in `src/team_builder/resources/images.json`. The workflow artifact
-`images-0.9.5` records the source commit and image digests.
+`images-0.9.6` records the source commit and image digests.
 
 | Image | Contents |
 | --- | --- |
