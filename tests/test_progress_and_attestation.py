@@ -339,7 +339,9 @@ def test_progress_tracker_short_turn_silent_and_long_turn_updates_card_and_statu
         assert calls[-2][0] == ["buzz", "users", "set-status", "--clear"]
         assert calls[-1][0][:5] == ["buzz", "messages", "edit", "--event", card_id]
         assert "✅ **Work log** *(completed in 1m 00s)*" in calls[-1][0][6]
-        assert all(c[0][6] != "-" for c in calls if c[0][:3] == ["buzz", "messages", "edit"])
+        assert all(
+            c[0][6] != "-" for c in calls if c[0][:3] == ["buzz", "messages", "edit"]
+        )
 
         # 3. If the agent itself sends a Buzz message early, no competing progress card is posted.
         calls.clear()
