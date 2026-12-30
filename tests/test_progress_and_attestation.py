@@ -326,8 +326,11 @@ def test_progress_tracker_short_turn_silent_and_long_turn_updates_card_and_statu
         edits = [c for c in calls if c[0][:3] == ["buzz", "messages", "edit"]]
         assert len(edits) == 1
         assert edits[0][0][4] == card_id
-        assert "- [▶] Post review summary" in edits[0][1]
-        assert ".buzz-reply.md" not in edits[0][1]
+        # edit takes the text as the argument: the buzz CLI's `edit` has no stdin form,
+        # so "--content -" posted a literal "-" (rendered as a bare "•", 2026-12-30)
+        assert edits[0][0][5] == "--content" and edits[0][1] is None
+        assert "- [▶] Post review summary" in edits[0][0][6]
+        assert ".buzz-reply.md" not in edits[0][0][6]
 
         # Finish turn: clears NIP-38 profile status and writes final completed Work log edit.
         now[0] += 5.0
@@ -335,7 +338,8 @@ def test_progress_tracker_short_turn_silent_and_long_turn_updates_card_and_statu
         tracker.sync()
         assert calls[-2][0] == ["buzz", "users", "set-status", "--clear"]
         assert calls[-1][0][:5] == ["buzz", "messages", "edit", "--event", card_id]
-        assert "✅ **Work log** *(completed in 1m 00s)*" in calls[-1][1]
+        assert "✅ **Work log** *(completed in 1m 00s)*" in calls[-1][0][6]
+        assert all(c[0][6] != "-" for c in calls if c[0][:3] == ["buzz", "messages", "edit"])
 
         # 3. If the agent itself sends a Buzz message early, no competing progress card is posted.
         calls.clear()
@@ -835,7 +839,7 @@ for line in sys.stdin:
     assert any(c[0] == ["buzz", "users", "set-status", "--clear"] for c in calls)
     assert any(c[0][:3] == ["buzz", "messages", "send"] for c in calls)
     assert any(
-        c[0][:3] == ["buzz", "messages", "edit"] and "✅ **Work log**" in (c[1] or "")
+        c[0][:3] == ["buzz", "messages", "edit"] and "✅ **Work log**" in c[0][6]
         for c in calls
     )
 
