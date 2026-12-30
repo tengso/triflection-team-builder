@@ -454,6 +454,7 @@ class ProgressTracker:
                             self._turn["last_card"] = card
                             self._turn["last_card_at"] = self.clock()
             elif card != snap["last_card"]:
+                # `buzz messages edit` has no stdin form ('-' would become the text)
                 rc, _ = self.runner(
                     [
                         "buzz",
@@ -462,9 +463,8 @@ class ProgressTracker:
                         "--event",
                         snap["card_event_id"],
                         "--content",
-                        "-",
-                    ],
-                    stdin_text=card,
+                        card,
+                    ]
                 )
                 if rc == 0:
                     with self._lock:
@@ -486,9 +486,8 @@ class ProgressTracker:
                     "--event",
                     snap["card_event_id"],
                     "--content",
-                    "-",
-                ],
-                stdin_text=card,
+                    card,
+                ]
             )
 
     def _drain_jobs(self):
