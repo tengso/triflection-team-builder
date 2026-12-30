@@ -2,10 +2,10 @@
 
 Repository: https://github.com/tengso/triflection-team-builder
 
-The [0.9.5 image build](https://github.com/tengso/triflection-team-builder/actions/runs/52680172879)
+The [0.9.6 image build](https://github.com/tengso/triflection-team-builder/actions/runs/52755343960)
 published six Linux amd64 images. The installer pins the verified image digests
 in `src/team_builder/resources/images.json`. The workflow artifact
-`images-0.9.5` records the source commit and image digests.
+`images-0.9.6` records the source commit and image digests.
 
 | Image | Contents |
 | --- | --- |
@@ -26,7 +26,7 @@ builder code. The manager and Hermes agents share the Hermes runtime by default.
 Run the **Publish images** workflow with a new semantic version:
 
 ```sh
-gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.5
+gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.6
 ```
 
 The workflow downloads the exact upstream commits in `sources.json`, applies the

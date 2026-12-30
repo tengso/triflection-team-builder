@@ -1079,3 +1079,13 @@ def test_work_log_card_has_one_bullet_per_step_and_a_step_count():
         assert "•" not in final and "cd /work" not in final and "/work/bin" not in final
     finally:
         tracker.close()
+
+
+def test_agent_notes_never_suggest_editing_with_stdin():
+    """`buzz messages edit` has no stdin form: an agent following "--content -"
+    wiped its own answer to a literal "-" (Happy Valley Beacon, 2026-12-30)."""
+    from team_builder import agy_acp, worker
+
+    for note in (worker.LONG_TASK_PROGRESS_NOTE, agy_acp.NON_INTERACTIVE_NOTE):
+        assert "edit --event <id> --content -" not in note
+        assert '--content "$(cat /work/.buzz-reply.md)"' in note
