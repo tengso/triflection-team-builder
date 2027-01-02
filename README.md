@@ -584,8 +584,11 @@ which is refused while workers still run a pre-0.7.0 runtime): all agent
 containers are recreated on the new runtime, which interrupts detached app
 servers once. Earlier Hermes gateway sessions do not carry over; agents continue
 from the visible channel history. Per-command `/approve` prompts no longer exist.
-The pi, codex, devin and opencode images published with the release are recorded for lazy
-use on first agent start.
+The harness images published with the release (pi, codex, devin, opencode and grok)
+are recorded for lazy use on first agent start. A full `upgrade` also moves harnesses
+that were on the previous release's published image to the new one, and recreates
+their running agents. Harness images you supplied yourself (local builds or other
+registries) are kept; update those with `upgrade --harness NAME --image REF`.
 The command updates the manager and running agents, preserving identities, workspaces,
 channels, and infrastructure volumes. It saves the previous Compose/config files under
 `STATE/upgrades/`. Use `--runtime-image` for an explicit runtime image; `init` continues
