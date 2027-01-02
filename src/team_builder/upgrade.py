@@ -11,6 +11,44 @@ import yaml
 from .storage import private_write
 
 
+def _published_image(current, published):
+    """True when ``current`` came from the repository ``published`` is released in.
+
+    Operator-supplied images (local builds, other registries) are left alone.
+    """
+    from .cli import run
+    from .lifecycle import repository
+
+    target = repository(published)
+    if not current.startswith("sha256:"):
+        return repository(current) == target
+    try:
+        digests = json.loads(
+            run(
+                [
+                    "docker",
+                    "image",
+                    "inspect",
+                    "--format",
+                    "{{json .RepoDigests}}",
+                    current,
+                ]
+            )
+            or "null"
+        )
+    except RuntimeError:
+        return False
+    return any(repository(d) == target for d in digests or [])
+
+
+def _refresh_pulled(name, published):
+    from .cli import require_harness_image, resolve_image
+
+    resolved = resolve_image(published)
+    require_harness_image(resolved, name)
+    return resolved
+
+
 def upgrade(
     state_dir,
     image=None,
@@ -136,9 +174,21 @@ def upgrade(
             config.pop("manager_image", None)
             config["images"]["hermes"] = runtime
             for name in ("pi", "codex", "devin", "opencode", "agy", "auggie", "grok"):
-                # Harness images are resolved lazily on first agent start.
-                if not config["images"].get(name) and PUBLISHED_IMAGES.get(name):
-                    config["images"][name] = PUBLISHED_IMAGES[name]
+                published = PUBLISHED_IMAGES.get(name)
+                if not published:
+                    continue
+                current = config["images"].get(name)
+                if not current:
+                    # Harness images are resolved lazily on first agent start.
+                    config["images"][name] = published
+                elif current != published and _published_image(current, published):
+                    # A pulled image stays pulled; a reference stays lazy.
+                    config["images"][name] = (
+                        _refresh_pulled(name, published)
+                        if current.startswith("sha256:")
+                        else published
+                    )
+                    print(f"Updating {name} agents to this release's image.")
         document["services"]["manager"]["image"] = runtime
         private_write(root / "config.json", config)
         private_write(compose_path, yaml.safe_dump(document).encode())

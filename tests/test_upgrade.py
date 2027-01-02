@@ -129,6 +129,80 @@ def test_full_upgrade_records_published_harness_images(tmp_path, monkeypatch):
     assert "codex" not in images and images["hermes"] == "new-digest"
 
 
+def test_full_upgrade_refreshes_previously_published_harness_images(
+    tmp_path, monkeypatch
+):
+    from team_builder import cli
+
+    monkeypatch.setattr("team_builder.upgrade.platform.system", lambda: "Linux")
+    config = {
+        "host_root": str(tmp_path),
+        "runtime_image": "old-runtime",
+        "images": {
+            "hermes": "old-runtime",
+            # Pulled at init from the previous release: recorded as an image ID.
+            "grok": "sha256:oldgrok",
+            # Recorded lazily from the previous release: a digest reference.
+            "pi": "ghcr.io/x/pi@sha256:old",
+            # Operator-supplied images are not this release's to replace.
+            "codex": "sha256:localcodex",
+            "auggie": "team-builder-auggie:local",
+            # Already current.
+            "devin": "ghcr.io/x/devin@sha256:2",
+        },
+    }
+    private_write(tmp_path / "config.json", config)
+    private_write(
+        tmp_path / "compose.yaml",
+        yaml.safe_dump({"services": {"manager": {"image": "old-runtime"}}}).encode(),
+    )
+    monkeypatch.setattr(
+        cli,
+        "PUBLISHED_IMAGES",
+        {
+            "hermes": "h",
+            "grok": "ghcr.io/x/grok@sha256:new",
+            "pi": "ghcr.io/x/pi@sha256:new",
+            "codex": "ghcr.io/x/codex@sha256:new",
+            "auggie": "ghcr.io/x/auggie@sha256:new",
+            "devin": "ghcr.io/x/devin@sha256:2",
+        },
+    )
+    repo_digests = {
+        "sha256:oldgrok": '["ghcr.io/x/grok@sha256:old"]',
+        "sha256:localcodex": "[]",
+    }
+
+    def run(args, **kwargs):
+        if args[:3] == ["docker", "image", "inspect"] and "RepoDigests" in args[4]:
+            return repo_digests[args[-1]]
+        return None
+
+    resolved, checked = [], []
+    monkeypatch.setattr(cli, "run", run)
+    monkeypatch.setattr(
+        cli,
+        "resolve_image",
+        lambda image: (
+            resolved.append(image)
+            or ("sha256:newgrok" if "grok" in image else "new-digest")
+        ),
+    )
+    monkeypatch.setattr(cli, "prepare_runtime", lambda image: image)
+    monkeypatch.setattr(
+        cli, "require_harness_image", lambda image, name: checked.append((image, name))
+    )
+    upgrade(str(tmp_path), "new-image")
+    images = json.loads((tmp_path / "config.json").read_text())["images"]
+    assert images["grok"] == "sha256:newgrok"
+    assert ("sha256:newgrok", "grok") in checked
+    assert images["pi"] == "ghcr.io/x/pi@sha256:new"
+    assert "ghcr.io/x/pi@sha256:new" not in resolved  # references stay lazy
+    assert images["codex"] == "sha256:localcodex"
+    assert images["auggie"] == "team-builder-auggie:local"
+    assert images["devin"] == "ghcr.io/x/devin@sha256:2"
+
+
 def test_relay_upgrade_moves_only_the_relay(tmp_path, monkeypatch):
     from team_builder import cli
 
