@@ -88,7 +88,7 @@ was persuaded.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.6/buzz_team_builder-0.9.6-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.7/buzz_team_builder-0.9.7-py3-none-any.whl'
 team-builder init --bind 0.0.0.0 --port 3100
 ```
 
@@ -188,7 +188,7 @@ Harness rules, enforced by the manager:
 | `devin` | Devin account (`harness_credential`) | yes | yes | Devin CLI in ACP mode; the shared provider key is not used. |
 | `agy` | Google OAuth (`team-builder-worker agy-login` in container) | yes | yes | Google Antigravity CLI (`agy acp`), default model `gemini-4-neon-high`; shared provider key is not used. Local image build; see [Antigravity CLI agent guide](agy-agent-guide.md). |
 | `auggie` | Augment session (`harness_credential`) | yes | yes | Auggie CLI in ACP mode; the shared provider key is not used. Models are Augment model names. No published image: build it locally ([Auggie setup](../README.md#set-up-an-auggie-agent)). |
-| `grok` | Grok subscription (`team-builder-worker grok-login` in container) or xAI API key (`harness_credential`) | yes | yes | xAI Grok Build CLI over native ACP (`grok agent stdio`), default model `grok-4.5`; the shared provider key is not used. No published image: build it locally ([Grok agents](../README.md#grok-agents)). |
+| `grok` | Grok subscription (`team-builder-worker grok-login` in container) or xAI API key (`harness_credential`) | yes | yes | xAI Grok Build CLI over native ACP (`grok agent stdio`), default model `grok-4.5`; the shared provider key is not used. Published image from 0.9.7 ([Grok agents](../README.md#grok-agents)). |
 
 The harness is fixed after creation — to change it, archive the agent and create
 a new one. A devin, auggie or API-key grok agent's credential can be switched: store the new
@@ -520,7 +520,7 @@ PM owns the team; a quant developer joins as a human member.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.6/buzz_team_builder-0.9.6-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.7/buzz_team_builder-0.9.7-py3-none-any.whl'
 printf '%s\n' 'sk-or-v1-…' > ~/openrouter.key && chmod 600 ~/openrouter.key
 # owner.key holds the PM's Nostr secret (hex or nsec)
 team-builder init --non-interactive --name "Alpha Desk" \
@@ -691,7 +691,7 @@ The note lands in the thread, following the skill's format, citing script paths.
 | --- | --- |
 | Agent never answers a mention | Is it a member of that channel? Mission Control → gateway `connected`? `docker logs <project>-agent-<id>` for provider 401/403 or model errors. |
 | COA says the request was refused | Only the owner key can authorise changes; approvals must be a direct reply to the untouched proposal. |
-| "runtime image is not installed" for pi/codex/opencode/devin/agy/auggie/grok | `team-builder upgrade --harness NAME --image REF` or `init --pull-harnesses …` (`agy`, `auggie` and `grok` use locally built images; see [agy-agent-guide.md](agy-agent-guide.md) and [Auggie setup](../README.md#set-up-an-auggie-agent)). |
+| "runtime image is not installed" for pi/codex/opencode/devin/agy/auggie/grok | `team-builder upgrade --harness NAME --image REF` or `init --pull-harnesses …` (`agy` and `auggie` use locally built images; see [agy-agent-guide.md](agy-agent-guide.md) and [Auggie setup](../README.md#set-up-an-auggie-agent)). |
 | `agy` agent fails with `Authentication required` (`-32000`) | Complete one-time Google OAuth sign-in on the host: `docker exec -it <project>-agent-<id> team-builder-worker agy-login`. |
 | Codex agent fails on a custom provider | Codex uses the Responses API; the base URL must serve `/responses`. |
 | Pi or OpenCode agent cannot get MCP tools | By design — `pi` and `opencode` have no MCP support here; use `hermes`, `codex`, `devin`, `agy`, `auggie`, or `grok`. |
