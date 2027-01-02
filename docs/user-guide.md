@@ -188,7 +188,7 @@ Harness rules, enforced by the manager:
 | `devin` | Devin account (`harness_credential`) | yes | yes | Devin CLI in ACP mode; the shared provider key is not used. |
 | `agy` | Google OAuth (`team-builder-worker agy-login` in container) | yes | yes | Google Antigravity CLI (`agy acp`), default model `gemini-4-neon-high`; shared provider key is not used. Local image build; see [Antigravity CLI agent guide](agy-agent-guide.md). |
 | `auggie` | Augment session (`harness_credential`) | yes | yes | Auggie CLI in ACP mode; the shared provider key is not used. Models are Augment model names. No published image: build it locally ([Auggie setup](../README.md#set-up-an-auggie-agent)). |
-| `grok` | Grok subscription (`team-builder-worker grok-login` in container) or xAI API key (`harness_credential`) | yes | yes | xAI Grok Build CLI over native ACP (`grok agent stdio`), default model `grok-4.5`; the shared provider key is not used. Published image from 0.9.7 ([Grok agents](../README.md#grok-agents)). |
+| `grok` | Grok subscription (`team-builder-worker grok-login` in container) or xAI API key (`harness_credential`) | yes | yes | xAI Grok Build CLI over native ACP (`grok agent stdio`); model `default` uses the account's default Grok model; the shared provider key is not used. Published image from 0.9.7 ([Grok agents](../README.md#grok-agents)). |
 
 The harness is fixed after creation — to change it, archive the agent and create
 a new one. A devin, auggie or API-key grok agent's credential can be switched: store the new

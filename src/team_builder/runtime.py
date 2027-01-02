@@ -76,7 +76,8 @@ HARNESSES = {
 
 
 AUGGIE_DEFAULT_MODEL = "claude-opus-5-5"
-GROK_DEFAULT_MODEL = "grok-4.5"
+# Grok accounts offer different models; "default" leaves the choice to the account.
+GROK_DEFAULT_MODEL = "default"
 AGY_DEFAULT_MODEL = "gemini-4-neon-high"
 DEPLOYMENT_SKILL = "team-deployments"
 RUNBOOK_SKILL = "team-release-runbook"

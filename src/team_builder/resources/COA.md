@@ -135,7 +135,7 @@ Augment model names; omit model to use `claude-opus-5-5`. A grok agent runs
 xAI's Grok Build CLI and uses either a Grok subscription (omit harness_credential;
 the operator then signs in once inside the agent container on the host) or an xAI
 API key (harness_credential naming a key the owner stored with `team-builder
-credential NAME`). grok models use Grok model IDs; omit model to use `grok-4.5`.
+credential NAME`). grok models use Grok model IDs (`grok models` in the container lists what the account offers); omit model to use the account's default, shown as `default`.
 grok agents support managed skills, MCP catalog connections, and release roles.
 An `agy` agent runs the Google Antigravity CLI with Google OAuth sign-in
 (the operator signs in once inside the agent container on the host after

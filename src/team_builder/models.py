@@ -36,7 +36,7 @@ class CreateAgent(Operation):
     github_credential: Slug | None = None
     harness: Harness = Field(
         default="hermes",
-        description="Agent runtime: hermes (default), pi, codex, opencode, devin, agy, auggie, or grok. devin requires harness_credential naming a stored Devin account key; agy uses Google OAuth sign-in inside the container and defaults to gemini-4-neon-high; auggie requires harness_credential naming a stored Augment session JSON; grok takes an optional harness_credential naming a stored xAI API key, otherwise the operator signs in with a Grok subscription inside the container, and defaults to grok-4.5.",
+        description="Agent runtime: hermes (default), pi, codex, opencode, devin, agy, auggie, or grok. devin requires harness_credential naming a stored Devin account key; agy uses Google OAuth sign-in inside the container and defaults to gemini-4-neon-high; auggie requires harness_credential naming a stored Augment session JSON; grok takes an optional harness_credential naming a stored xAI API key, otherwise the operator signs in with a Grok subscription inside the container; omit model (shown as default) to use the account's default Grok model.",
     )
     harness_credential: Slug | None = None
 

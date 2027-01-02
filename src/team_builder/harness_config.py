@@ -223,7 +223,9 @@ class Grok:
         if config.get("api_key_auth"):
             # A saved subscription login would otherwise win over XAI_API_KEY.
             lines += ["[auth]", 'preferred_method = "api_key"', ""]
-        if config.get("model"):
+        from .runtime import GROK_DEFAULT_MODEL
+
+        if config.get("model") and config["model"] != GROK_DEFAULT_MODEL:
             lines += ["[models]", f"default = {_toml(config['model'])}", ""]
         # Only team-managed rules, skills and MCP servers apply.
         for vendor in ("claude", "cursor"):
