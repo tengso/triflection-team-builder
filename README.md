@@ -21,7 +21,7 @@ image IDs. It does not need Rust, a Hermes checkout, or a local Docker build.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.6/buzz_team_builder-0.9.6-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.7/buzz_team_builder-0.9.7-py3-none-any.whl'
 team-builder init \
   --bind 0.0.0.0 \
   --port 3100
@@ -267,8 +267,8 @@ Ordinary worker agents can run on a harness other than Hermes: `pi`
 `agy` (the Google Antigravity CLI, built locally with `HARNESS=agy`; see
 [Antigravity CLI setup](packaging/README.md#antigravity-cli-agy-setup)), or
 `auggie` (the Augment Auggie CLI, built locally with `HARNESS=auggie`; see
-[Set up an auggie agent](#set-up-an-auggie-agent)), or `grok` (xAI's Grok Build
-CLI, built locally with `HARNESS=grok`; see [Grok agents](#grok-agents)). COA
+[Set up an auggie agent](#set-up-an-auggie-agent)), or `grok` (`ghcr.io/tengso/triflection-team-builder/grok`, xAI's Grok Build
+CLI; see [Grok agents](#grok-agents)). COA
 itself always runs on Hermes, and an agent's harness cannot be changed after
 creation — archive the agent and create a new one.
 
@@ -284,9 +284,9 @@ the dashboard. auggie agents use an Augment session instead of the shared
 provider; see [Set up an auggie agent](#set-up-an-auggie-agent).
 
 Harness images are pulled lazily by the manager on first use, or explicitly with
-`team-builder init --pull-harnesses pi,codex,devin,opencode` (or the `--pi-image`,
-`--codex-image`, `--devin-image`, `--opencode-image` flags) and
-`team-builder upgrade --harness NAME --image REF`. `agy`, `auggie` and `grok` have no published
+`team-builder init --pull-harnesses pi,codex,devin,opencode,grok` (or the `--pi-image`,
+`--codex-image`, `--devin-image`, `--opencode-image`, `--grok-image` flags) and
+`team-builder upgrade --harness NAME --image REF`. `agy` and `auggie` have no published
 image; build and install them locally.
 
 OpenCode requires a 0.9.0 or newer CLI and manager. Upgrade the manager before
@@ -345,9 +345,9 @@ start and delivery records as activity.
 `packaging/sources.json` and verified by SHA-256) over native ACP, with a
 Grok subscription or an xAI API key instead of the shared provider. They default
 to `grok-4.5` when no model is specified (any ID the account offers works, for
-example `grok-4.6`). No grok image is published yet: build it on the Linux host
-the same way as other harness images (`HARNESS=grok`, see
-[packaging/README.md](packaging/README.md)), then install it with
+example `grok-4.6`). The grok image is published from 0.9.7 and pulled on first
+use like the other published harnesses; to build it yourself instead, use
+`HARNESS=grok` (see [packaging/README.md](packaging/README.md)) and install it with
 `team-builder upgrade --harness grok --image team-builder-grok:local`.
 
 Choose one sign-in method when you ask COA for the agent:

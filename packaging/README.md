@@ -15,6 +15,7 @@ in `src/team_builder/resources/images.json`. The workflow artifact
 | `ghcr.io/tengso/triflection-team-builder/codex` | `@agentclientprotocol/codex-acp` (which bundles the Codex runtime), `buzz-acp`, Buzz CLI, and the Team Builder worker |
 | `ghcr.io/tengso/triflection-team-builder/devin` | Devin CLI, `buzz-acp`, Buzz CLI, and the Team Builder worker |
 | `ghcr.io/tengso/triflection-team-builder/opencode` | OpenCode 2.6.7 with native ACP, `buzz-acp`, Buzz CLI, and the Team Builder worker |
+| `ghcr.io/tengso/triflection-team-builder/grok` | xAI Grok Build CLI 1.0.122 with native ACP, `buzz-acp`, Buzz CLI, and the Team Builder worker (from 0.9.7) |
 
 The initial platform is `linux/amd64`. The images contain source revision labels,
 upstream license files, and source provenance JSON under `/usr/share/team-builder`.
@@ -26,7 +27,7 @@ builder code. The manager and Hermes agents share the Hermes runtime by default.
 Run the **Publish images** workflow with a new semantic version:
 
 ```sh
-gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.6
+gh workflow run publish-images.yml --repo tengso/triflection-team-builder -f version=0.9.7
 ```
 
 The workflow downloads the exact upstream commits in `sources.json`, applies the
@@ -41,7 +42,7 @@ The workflow uses its repository-scoped `GITHUB_TOKEN` with `packages:write`;
 maintainers do not need to store a Docker Hub password or personal publishing token.
 GHCR initially creates packages as private: set each package's visibility to public
 for anonymous installs. Since 0.7.0 the workflow also publishes `pi`, `codex` and
-`devin` runtime images; their packages must be made public once as well. No secrets should be added to either Docker build context.
+`devin` runtime images, and since 0.9.7 a `grok` runtime image; their packages must be made public once as well. No secrets should be added to either Docker build context.
 
 After validation, update `src/team_builder/resources/images.json` with the released
 image digests, then build the installer with `uv build --wheel` and publish it with
