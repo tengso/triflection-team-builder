@@ -21,7 +21,7 @@ image IDs. It does not need Rust, a Hermes checkout, or a local Docker build.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.7/buzz_team_builder-0.9.7-py3-none-any.whl'
+pip install 'https://github.com/tengso/triflection-team-builder/releases/download/v0.9.8/buzz_team_builder-0.9.8-py3-none-any.whl'
 team-builder init \
   --bind 0.0.0.0 \
   --port 3100
