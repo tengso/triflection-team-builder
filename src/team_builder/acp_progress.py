@@ -1,7 +1,7 @@
 """Generic ACP stdio progress sidecar and pass-through proxy for all harnesses.
 
 Sits transparently between buzz-acp and any ACP adapter (hermes-acp, pi-acp,
-codex-acp, opencode acp, devin acp, auggie --acp, agy-acp) to mirror live ACP
+codex-acp, opencode acp, devin acp, auggie --acp, grok agent stdio, agy-acp) to mirror live ACP
 plan/checklist and tool activity out-of-band to Buzz NIP-38 profile status (buzz users
 set-status) and a single in-place editable thread progress card (buzz messages
 send / buzz messages edit) during long-running turns.

@@ -198,6 +198,61 @@ class Auggie:
         path.chmod(0o600)
 
 
+def _toml(value):
+    # JSON string and array syntax is valid TOML for the values written here.
+    if isinstance(value, dict):
+        return (
+            "{"
+            + ", ".join(f"{json.dumps(k)} = {_toml(v)}" for k, v in value.items())
+            + "}"
+        )
+    return json.dumps(value)
+
+
+class Grok:
+    name = "grok"
+    config_path = Path(".grok/config.toml")
+    skills_root = Path(".grok/skills")
+    instructions_path = Path(".grok/rules/team-builder.md")
+
+    def write_config(self, config, home):
+        from .storage import private_write
+
+        lines = ["[cli]", "auto_update = false", ""]
+        lines += ["[features]", 'telemetry = "off"', "ask_user_question = false", ""]
+        if config.get("api_key_auth"):
+            # A saved subscription login would otherwise win over XAI_API_KEY.
+            lines += ["[auth]", 'preferred_method = "api_key"', ""]
+        if config.get("model"):
+            lines += ["[models]", f"default = {_toml(config['model'])}", ""]
+        # Only team-managed rules, skills and MCP servers apply.
+        for vendor in ("claude", "cursor"):
+            lines.append(f"[compat.{vendor}]")
+            lines += [
+                f"{cell} = false"
+                for cell in ("agents", "hooks", "mcps", "rules", "skills")
+            ]
+            lines.append("")
+        lines += ["[compat.codex]", "hooks = false", "skills = false", ""]
+        for name, server in config.get("mcp_servers", {}).items():
+            lines.append(f"[mcp_servers.{json.dumps(name)}]")
+            if "url" in server:
+                lines.append(f"url = {_toml(server['url'])}")
+                if server.get("headers"):
+                    lines.append(f"headers = {_toml(dict(server['headers']))}")
+                # Grok has no per-server allowlist: a non-empty list exposes every
+                # tool, and an empty one (no tools approved) disables the server.
+                if "tools" in server and not server["tools"].get("include"):
+                    lines.append("enabled = false")
+            else:
+                lines.append(f"command = {_toml(server['command'])}")
+                lines.append(f"args = {_toml(list(server.get('args', [])))}")
+                if server.get("env"):
+                    lines.append(f"env = {_toml(dict(server['env']))}")
+            lines.append("")
+        private_write(home / self.config_path, "\n".join(lines).encode())
+
+
 class OpenCode:
     name = "opencode"
     config_path = Path(".config/opencode/opencode.json")
@@ -290,6 +345,45 @@ class Agy:
         private_write(home / ".gemini/config/mcp_config.json", {"mcpServers": servers})
 
 
+def grok_login(argv=None, *, managed=Path("/run/team")):
+    """Sign a grok agent in with a Grok subscription (device code), then restart."""
+    import os
+    import subprocess
+
+    env = dict(os.environ)
+    try:
+        values = json.loads((Path(managed) / "env.json").read_text())
+    except (OSError, ValueError):
+        values = {}
+    if values.get("XAI_API_KEY"):
+        print(
+            "This agent uses a stored xAI API key. To use a Grok subscription instead, "
+            "create the agent without harness_credential.",
+            flush=True,
+        )
+        return 1
+    for key in ("HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"):
+        for name in (key, key.lower()):
+            if name in values:
+                env[name] = str(values[name])
+    env["GROK_DISABLE_AUTOUPDATER"] = "1"
+    result = subprocess.run(
+        argv or ["grok", "login", "--device-auth"], env=env, check=False
+    )
+    if result.returncode == 0:
+        try:
+            from .worker_supervisor import request_restart
+
+            request_restart()
+            print("Grok sign-in saved; restarting agent gateway.", flush=True)
+        except (OSError, ValueError, RuntimeError):
+            print(
+                "Grok sign-in saved; restart the agent gateway if it was already running.",
+                flush=True,
+            )
+    return result.returncode
+
+
 DRIVERS = {
     "pi": Pi(),
     "codex": Codex(),
@@ -297,6 +391,7 @@ DRIVERS = {
     "opencode": OpenCode(),
     "agy": Agy(),
     "auggie": Auggie(),
+    "grok": Grok(),
 }
 
 

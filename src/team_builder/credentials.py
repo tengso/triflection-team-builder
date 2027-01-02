@@ -26,20 +26,34 @@ def store_credential(root, identifier, api_key):
     private_write(path, {"api_key": api_key})
 
 
+def check_harness_credential(root, harness, identifier):
+    if harness != "grok":
+        return
+    key = json.loads((root / "credentials" / (identifier + ".json")).read_text())[
+        "api_key"
+    ]
+    if not key.startswith("xai-"):
+        raise ValueError(
+            "grok agents need an xAI API key (xai-...); store it with team-builder credential"
+        )
+
+
 def assign_harness_credential(manager, op):
-    from .models import CREDENTIAL_HARNESSES
+    from .models import CREDENTIAL_HARNESSES, OPTIONAL_CREDENTIAL_HARNESSES
     from .runtime import harness_of
 
     agent = manager.resource(op["agent"], "agent")
     if agent["state"] in ("archived", "archiving"):
         raise ValueError("Archived agents cannot change credentials")
-    if harness_of(agent) not in CREDENTIAL_HARNESSES:
-        raise ValueError("Only devin and auggie agents use a harness credential")
+    harness = harness_of(agent)
+    if harness not in CREDENTIAL_HARNESSES + OPTIONAL_CREDENTIAL_HARNESSES:
+        raise ValueError("Only devin, auggie and grok agents use a harness credential")
     path = manager.root / "credentials" / (op["credential"] + ".json")
     if not path.is_file() or path.is_symlink():
         raise ValueError(
             "Unknown named credential; provision it with team-builder credential first"
         )
+    check_harness_credential(manager.root, harness, op["credential"])
     agent["harness_credential"] = op["credential"]
     manager.save_agent(agent)
     # Stopped agents read the new credential when they next start.

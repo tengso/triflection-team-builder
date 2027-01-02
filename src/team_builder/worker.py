@@ -445,6 +445,10 @@ def main():
         from .agy_acp import login
 
         raise SystemExit(login())
+    if sys.argv[1:] == ["grok-login"]:
+        from .harness_config import grok_login
+
+        raise SystemExit(grok_login())
     if sys.argv[1:] != ["gateway"]:
         from .worker_supervisor import supervise
 

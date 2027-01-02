@@ -209,6 +209,108 @@ def test_auggie_without_model_keeps_cli_default(tmp_path):
     assert json.loads((tmp_path / "home/.augment/settings.json").read_text()) == {}
 
 
+def test_grok_prepare(tmp_path):
+    import tomllib
+
+    m = managed(
+        tmp_path,
+        harness="grok",
+        mcp={
+            "svc": {"command": "/bin/x", "args": ["-a"], "env": {"K": 'v"q'}},
+            "web.x": {
+                "url": "https://mcp.local/mcp",
+                "headers": {"Authorization": "Bearer t"},
+                "tools": {"include": ["a"]},
+            },
+            "none": {"url": "https://mcp.local/none", "tools": {"include": []}},
+        },
+        skills={"s1": "---\nname: team-managed-s1\n---\nSkill"},
+    )
+    env = environment(tmp_path)
+    state = tmp_path / "state"
+    private_write(state / "SOUL.md", (m / "SOUL.md").read_bytes())
+    harness_config.prepare(m, env, state)
+    home = tmp_path / "home"
+    assert (home / ".grok/rules/team-builder.md").read_text() == "You are Agent."
+    assert "Skill" in (home / ".grok/skills/team-managed-s1/SKILL.md").read_text()
+    path = home / ".grok/config.toml"
+    assert path.stat().st_mode & 0o777 == 0o600
+    config = tomllib.loads(path.read_text())
+    assert config["models"] == {"default": "m1"}
+    assert config["cli"] == {"auto_update": False}
+    assert config["features"] == {"telemetry": "off", "ask_user_question": False}
+    assert "auth" not in config
+    for vendor in ("claude", "cursor"):
+        assert not any(config["compat"][vendor].values())
+    assert config["compat"]["codex"] == {"hooks": False, "skills": False}
+    assert config["mcp_servers"]["svc"] == {
+        "command": "/bin/x",
+        "args": ["-a"],
+        "env": {"K": 'v"q'},
+    }
+    assert config["mcp_servers"]["web.x"] == {
+        "url": "https://mcp.local/mcp",
+        "headers": {"Authorization": "Bearer t"},
+    }
+    assert config["mcp_servers"]["none"] == {
+        "url": "https://mcp.local/none",
+        "enabled": False,
+    }
+
+
+def test_grok_api_key_pins_auth_and_no_model_keeps_default(tmp_path):
+    import tomllib
+
+    m = managed(tmp_path, harness="grok")
+    config = json.loads((m / "harness.json").read_text())
+    private_write(m / "harness.json", {**config, "model": None, "api_key_auth": True})
+    env = environment(tmp_path)
+    state = tmp_path / "state"
+    private_write(state / "SOUL.md", (m / "SOUL.md").read_bytes())
+    harness_config.prepare(m, env, state)
+    written = tomllib.loads((tmp_path / "home/.grok/config.toml").read_text())
+    assert written["auth"] == {"preferred_method": "api_key"}
+    assert "models" not in written
+    assert "mcp_servers" not in written
+
+
+def test_grok_login(tmp_path, monkeypatch, capsys):
+    import subprocess
+
+    calls = []
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda argv, env, check: (
+            calls.append((argv, env)) or subprocess.CompletedProcess(argv, 0)
+        ),
+    )
+    restarts = []
+    monkeypatch.setattr(
+        "team_builder.worker_supervisor.request_restart", lambda: restarts.append(1)
+    )
+    private_write(
+        tmp_path / "env.json",
+        {
+            "HOME": "/home/agent",
+            "HTTPS_PROXY": "http://proxy:3128",
+            "BUZZ_PRIVATE_KEY": "k",
+        },
+    )
+    assert harness_config.grok_login(managed=tmp_path) == 0
+    argv, env = calls[0]
+    assert argv == ["grok", "login", "--device-auth"]
+    assert env["HOME"] == "/home/agent"
+    assert env["HTTPS_PROXY"] == "http://proxy:3128"
+    assert env["GROK_DISABLE_AUTOUPDATER"] == "1"
+    assert env.get("BUZZ_PRIVATE_KEY") != "k"
+    assert restarts == [1]
+    private_write(tmp_path / "env.json", {"XAI_API_KEY": "xai-1"})
+    assert harness_config.grok_login(managed=tmp_path) == 1
+    assert len(calls) == 1
+    assert "stored xAI API key" in capsys.readouterr().out
+
+
 def test_unknown_harness_rejected(tmp_path):
     m = managed(tmp_path)
     private_write(m / "harness.json", {"harness": "bogus"})

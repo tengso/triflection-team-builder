@@ -414,13 +414,13 @@ def initialize(root, args):
             for item in (getattr(args, "pull_harnesses", None) or "").split(",")
             if item
         }
-        unknown = pull - {"pi", "codex", "devin", "opencode", "agy", "auggie"}
+        unknown = pull - {"pi", "codex", "devin", "opencode", "agy", "auggie", "grok"}
         if unknown:
             raise ValueError(
-                "--pull-harnesses accepts only pi, codex, devin, opencode, agy, auggie: "
+                "--pull-harnesses accepts only pi, codex, devin, opencode, agy, auggie, grok: "
                 + ",".join(unknown)
             )
-        for harness in ("pi", "codex", "devin", "opencode", "agy", "auggie"):
+        for harness in ("pi", "codex", "devin", "opencode", "agy", "auggie", "grok"):
             reference = getattr(args, harness + "_image", None) or PUBLISHED_IMAGES.get(
                 harness
             )
@@ -853,7 +853,7 @@ def parser():
     upgrade.add_argument("--runtime-image", default=None)
     upgrade.add_argument(
         "--harness",
-        choices=("pi", "codex", "devin", "opencode", "agy", "auggie"),
+        choices=("pi", "codex", "devin", "opencode", "agy", "auggie", "grok"),
         help="Install a harness image instead of updating the Hermes runtime",
     )
     upgrade.add_argument(
@@ -900,7 +900,7 @@ def parser():
     )
     harness_credential = sub.add_parser(
         "harness-credential",
-        help="Switch one devin or auggie agent to another stored credential",
+        help="Switch one devin, auggie or grok agent to another stored credential",
     )
     harness_credential.add_argument("agent")
     harness_credential.add_argument(
@@ -946,6 +946,7 @@ def parser():
         "opencode-image",
         "agy-image",
         "auggie-image",
+        "grok-image",
         "pull-harnesses",
         "mc-image",
     ):

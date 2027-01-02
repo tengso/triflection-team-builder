@@ -61,7 +61,7 @@ docker build -f packaging/Dockerfile.hermes \
 docker build -f packaging/Dockerfile.harness \
   --build-arg HARNESS=pi --build-arg BUZZ_IMAGE=team-builder-buzz:local \
   -t team-builder-pi:local .image-build/harness
-# Repeat with HARNESS=codex / HARNESS=devin / HARNESS=opencode / HARNESS=agy / HARNESS=auggie for those runtimes.
+# Repeat with HARNESS=codex / HARNESS=devin / HARNESS=opencode / HARNESS=agy / HARNESS=auggie / HARNESS=grok for those runtimes.
 BUZZ_IMAGE=team-builder-buzz:local HERMES_IMAGE=team-builder-hermes:local \
   PI_IMAGE=team-builder-pi:local \
   python tests/integration/bootstrap_images.py

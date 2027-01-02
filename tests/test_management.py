@@ -295,6 +295,66 @@ def test_auggie_agent_uses_stored_session(manager, monkeypatch):
     assert "aug-token-123" not in json.dumps(manager.inspect())
 
 
+def test_grok_agent_subscription_and_api_key(manager, monkeypatch):
+    from team_builder.credentials import assign_harness_credential, store_credential
+
+    real_launch(manager, monkeypatch)
+    manager.config["images"] = {"grok": "grok-image"}
+    store_credential(manager.root, "grok-key", "xai-secret-123")
+    store_credential(manager.root, "grok-key-2", "xai-secret-456")
+    store_credential(manager.root, "not-xai", "sk-other")
+    base = {
+        "action": "create_agent",
+        "name": "Grok",
+        "instructions": "Work",
+        "channels": ["dev"],
+        "harness": "grok",
+    }
+    ops = [
+        {"action": "create_channel", "id": "dev", "name": "Development"},
+        {**base, "id": "sub"},
+        {**base, "id": "key", "harness_credential": "grok-key", "model": "grok-4.6"},
+    ]
+    assert manager.execute(message(manager, "grok-1"), ops)["state"] == "complete"
+    wrong = manager.execute(
+        message(manager, "grok-2"),
+        [{**base, "id": "bad", "harness_credential": "not-xai"}],
+    )
+    assert wrong["state"] == "partial_failure"
+    assert "xAI API key" in wrong["error"]
+
+    def bundle(agent):
+        managed = manager.root / "agents" / agent / "managed"
+        return (
+            json.loads((managed / "env.json").read_text()),
+            json.loads((managed / "harness.json").read_text()),
+            manager.docker.specs[manager.name(manager.resource(agent, "agent"))],
+        )
+
+    env, harness, spec = bundle("sub")
+    assert "XAI_API_KEY" not in env
+    assert "OPENROUTER_API_KEY" not in env and "OPENAI_API_KEY" not in env
+    assert env["GROK_DISABLE_AUTOUPDATER"] == "1"
+    assert harness["model"] == "grok-4.5" and harness["api_key_auth"] is False
+    assert spec["Image"] == "grok-image"
+    assert "TEAM_BUILDER_HARNESS=grok" in spec["Env"]
+    assert "GROK_DISABLE_AUTOUPDATER=1" in spec["Env"]
+    env, harness, _ = bundle("key")
+    assert env["XAI_API_KEY"] == "xai-secret-123"
+    assert harness["model"] == "grok-4.6" and harness["api_key_auth"] is True
+    assert "xai-secret-123" not in json.dumps(manager.inspect())
+
+    assign_harness_credential(manager, {"agent": "key", "credential": "grok-key-2"})
+    assert bundle("key")[0]["XAI_API_KEY"] == "xai-secret-456"
+    with pytest.raises(ValueError, match="xAI API key"):
+        assign_harness_credential(manager, {"agent": "key", "credential": "not-xai"})
+    assert manager.resource("key", "agent")["harness_credential"] == "grok-key-2"
+    # A subscription agent can move to an API key.
+    assign_harness_credential(manager, {"agent": "sub", "credential": "grok-key"})
+    env, harness, _ = bundle("sub")
+    assert env["XAI_API_KEY"] == "xai-secret-123" and harness["api_key_auth"] is True
+
+
 @pytest.fixture
 def auggie_agent(manager, monkeypatch):
     from team_builder.credentials import store_credential
@@ -374,7 +434,7 @@ def test_switch_harness_credential_rejections(auggie_agent, create_ops):
     assert manager.execute(message(manager, "hermes"), create_ops[1:])["state"] == (
         "complete"
     )
-    with pytest.raises(ValueError, match="Only devin and auggie"):
+    with pytest.raises(ValueError, match="Only devin, auggie and grok"):
         assign_harness_credential(
             manager, {"agent": "engineer", "credential": "new-session"}
         )

@@ -24,7 +24,7 @@ complete worked example: a small financial data analysis team.
 | **COA** | Chief of Agents — the management agent. It runs on Hermes and has a private set of management tools (inspect, propose, execute). It sits in **Office Of COA**. |
 | **Office Of COA** | The owner's private channel with COA. The owner can talk there without mentioning COA; everyone else must mention it. |
 | **Agent** | An ordinary worker: an LLM-driven CLI (Hermes, Pi, Codex, OpenCode, Devin, Antigravity `agy` or Auggie) running in its own locked-down container, connected to Buzz through the upstream `buzz-acp` gateway. It answers when mentioned in a channel it belongs to. |
-| **Harness** | The agent runtime: `hermes` (default), `pi`, `codex`, `opencode`, `devin`, `agy`, or `auggie`. Chosen at creation, fixed afterwards. |
+| **Harness** | The agent runtime: `hermes` (default), `pi`, `codex`, `opencode`, `devin`, `agy`, `auggie`, or `grok`. Chosen at creation, fixed afterwards. |
 | **Manager** | A trusted host service that owns the Docker socket and the installation state. Every mutation goes through it; it verifies owner signatures itself and never trusts an agent's word. |
 | **Proposal** | A frozen, exact list of operations: team changes posted by COA in the office, or deployment plans posted by an assigned release agent in its own channel. The owner replies `approve` directly to it to execute it as written. |
 | **Release policy** | An operator-enabled standing authorization for an application: the manager deploys each verified CI release to UAT, runs acceptance checks, and promotes the same images to production, with release agents investigating failures (section 9). |
@@ -188,9 +188,10 @@ Harness rules, enforced by the manager:
 | `devin` | Devin account (`harness_credential`) | yes | yes | Devin CLI in ACP mode; the shared provider key is not used. |
 | `agy` | Google OAuth (`team-builder-worker agy-login` in container) | yes | yes | Google Antigravity CLI (`agy acp`), default model `gemini-4-neon-high`; shared provider key is not used. Local image build; see [Antigravity CLI agent guide](agy-agent-guide.md). |
 | `auggie` | Augment session (`harness_credential`) | yes | yes | Auggie CLI in ACP mode; the shared provider key is not used. Models are Augment model names. No published image: build it locally ([Auggie setup](../README.md#set-up-an-auggie-agent)). |
+| `grok` | Grok subscription (`team-builder-worker grok-login` in container) or xAI API key (`harness_credential`) | yes | yes | xAI Grok Build CLI over native ACP (`grok agent stdio`), default model `grok-4.5`; the shared provider key is not used. No published image: build it locally ([Grok agents](../README.md#grok-agents)). |
 
 The harness is fixed after creation — to change it, archive the agent and create
-a new one. A devin or auggie agent's credential can be switched: store the new
+a new one. A devin, auggie or API-key grok agent's credential can be switched: store the new
 value under a new name, then ask COA ("Switch Reviewer to harness credential
 augment-account-2.") or run `team-builder harness-credential reviewer
 --credential augment-account-2`.
@@ -260,7 +261,7 @@ Practical notes:
 ### Live progress, status cards, and Buzz Activity observer (all harnesses)
 
 Every managed agent harness (`hermes`, `pi`, `codex`, `opencode`, `devin`,
-`agy`, and `auggie`) enables three live progress mechanisms by default:
+`agy`, `auggie`, and `grok`) enables three live progress mechanisms by default:
 
 1. **Automatic NIP-38 profile status & single live-edited thread progress card:**
    An out-of-band ACP progress proxy sits between `buzz-acp` and the harness
@@ -690,10 +691,10 @@ The note lands in the thread, following the skill's format, citing script paths.
 | --- | --- |
 | Agent never answers a mention | Is it a member of that channel? Mission Control → gateway `connected`? `docker logs <project>-agent-<id>` for provider 401/403 or model errors. |
 | COA says the request was refused | Only the owner key can authorise changes; approvals must be a direct reply to the untouched proposal. |
-| "runtime image is not installed" for pi/codex/opencode/devin/agy/auggie | `team-builder upgrade --harness NAME --image REF` or `init --pull-harnesses …` (`agy` and `auggie` use locally built images; see [agy-agent-guide.md](agy-agent-guide.md) and [Auggie setup](../README.md#set-up-an-auggie-agent)). |
+| "runtime image is not installed" for pi/codex/opencode/devin/agy/auggie/grok | `team-builder upgrade --harness NAME --image REF` or `init --pull-harnesses …` (`agy`, `auggie` and `grok` use locally built images; see [agy-agent-guide.md](agy-agent-guide.md) and [Auggie setup](../README.md#set-up-an-auggie-agent)). |
 | `agy` agent fails with `Authentication required` (`-32000`) | Complete one-time Google OAuth sign-in on the host: `docker exec -it <project>-agent-<id> team-builder-worker agy-login`. |
 | Codex agent fails on a custom provider | Codex uses the Responses API; the base URL must serve `/responses`. |
-| Pi or OpenCode agent cannot get MCP tools | By design — `pi` and `opencode` have no MCP support here; use `hermes`, `codex`, `devin`, `agy`, or `auggie`. |
+| Pi or OpenCode agent cannot get MCP tools | By design — `pi` and `opencode` have no MCP support here; use `hermes`, `codex`, `devin`, `agy`, `auggie`, or `grok`. |
 | Buzz app cannot connect | Advertised URL must be reachable from the client; use `--internal-url http://relay:3000` with a tunnel for split setups. |
 | Detached server disappeared | Container restart/upgrade stops all processes; only gateway-only restarts preserve them. |
 | Agent ignores a message in a thread | It was not notified: `@mention` it, or reply to its own message from the Buzz app. |

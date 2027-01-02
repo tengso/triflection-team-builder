@@ -414,6 +414,12 @@ class Manager:
                 raise ValueError(
                     "Unknown named credential; provision it with team-builder credential first"
                 )
+            if op.get("harness_credential"):
+                from .credentials import check_harness_credential
+
+                check_harness_credential(
+                    self.root, op.get("harness", "hermes"), op["harness_credential"]
+                )
             if op.get("github_credential"):
                 from .github_access import token_for
 

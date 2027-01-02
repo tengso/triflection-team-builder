@@ -16,8 +16,10 @@ from .repositories import github_url
 
 Slug = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,47}$")]
 Name = Annotated[str, Field(min_length=1, max_length=120)]
-Harness = Literal["hermes", "pi", "codex", "devin", "opencode", "agy", "auggie"]
+Harness = Literal["hermes", "pi", "codex", "devin", "opencode", "agy", "auggie", "grok"]
 CREDENTIAL_HARNESSES = ("devin", "auggie")
+# Sign in with a subscription inside the container, or name a stored API key.
+OPTIONAL_CREDENTIAL_HARNESSES = ("grok",)
 
 
 class Operation(BaseModel):
@@ -34,17 +36,20 @@ class CreateAgent(Operation):
     github_credential: Slug | None = None
     harness: Harness = Field(
         default="hermes",
-        description="Agent runtime: hermes (default), pi, codex, opencode, devin, agy, or auggie. devin requires harness_credential naming a stored Devin account key; agy uses Google OAuth sign-in inside the container and defaults to gemini-4-neon-high; auggie requires harness_credential naming a stored Augment session JSON.",
+        description="Agent runtime: hermes (default), pi, codex, opencode, devin, agy, auggie, or grok. devin requires harness_credential naming a stored Devin account key; agy uses Google OAuth sign-in inside the container and defaults to gemini-4-neon-high; auggie requires harness_credential naming a stored Augment session JSON; grok takes an optional harness_credential naming a stored xAI API key, otherwise the operator signs in with a Grok subscription inside the container, and defaults to grok-4.5.",
     )
     harness_credential: Slug | None = None
 
     @model_validator(mode="after")
     def check_harness_credential(self):
+        if self.harness in OPTIONAL_CREDENTIAL_HARNESSES:
+            return self
         if (self.harness in CREDENTIAL_HARNESSES) != (
             self.harness_credential is not None
         ):
             raise ValueError(
-                "harness_credential is required for devin and auggie and not accepted for other harnesses"
+                "harness_credential is required for devin and auggie, optional for grok, "
+                "and not accepted for other harnesses"
             )
         return self
 
@@ -177,7 +182,7 @@ class ConfigureGitHubAccess(Operation):
 
 
 class ConfigureHarnessCredential(Operation):
-    """Point one devin or auggie agent at another stored credential name."""
+    """Point one devin, auggie or grok agent at another stored credential name."""
 
     action: Literal["configure_harness_credential"]
     agent: Slug

@@ -251,7 +251,7 @@ Inspect Buzz before authorizing another invite ID.
 Every agent — COA included — runs upstream `buzz-acp` as its Buzz gateway,
 driving an ACP agent inside the same isolated worker container: `hermes-acp` for
 Hermes, `pi-acp` for `pi`, `codex-acp` for `codex` (the adapter ships the Codex
-runtime), `opencode acp` for `opencode`, `devin acp` for `devin`, `auggie --acp` for `auggie` and `agy acp`
+runtime), `opencode acp` for `opencode`, `devin acp` for `devin`, `auggie --acp` for `auggie`, `grok agent --always-approve stdio` for `grok` and `agy acp`
 (via the Team Builder ACP model/prompt bridge) for `agy`. The gateway dispatches a turn on @mention
 (a `p` tag), keeps one session per channel, and runs tool calls under ACP
 `bypass-permissions` — the container is the isolation boundary, and there is no
@@ -267,7 +267,8 @@ Ordinary worker agents can run on a harness other than Hermes: `pi`
 `agy` (the Google Antigravity CLI, built locally with `HARNESS=agy`; see
 [Antigravity CLI setup](packaging/README.md#antigravity-cli-agy-setup)), or
 `auggie` (the Augment Auggie CLI, built locally with `HARNESS=auggie`; see
-[Set up an auggie agent](#set-up-an-auggie-agent)). COA
+[Set up an auggie agent](#set-up-an-auggie-agent)), or `grok` (xAI's Grok Build
+CLI, built locally with `HARNESS=grok`; see [Grok agents](#grok-agents)). COA
 itself always runs on Hermes, and an agent's harness cannot be changed after
 creation — archive the agent and create a new one.
 
@@ -285,7 +286,7 @@ provider; see [Set up an auggie agent](#set-up-an-auggie-agent).
 Harness images are pulled lazily by the manager on first use, or explicitly with
 `team-builder init --pull-harnesses pi,codex,devin,opencode` (or the `--pi-image`,
 `--codex-image`, `--devin-image`, `--opencode-image` flags) and
-`team-builder upgrade --harness NAME --image REF`. `agy` and `auggie` have no published
+`team-builder upgrade --harness NAME --image REF`. `agy`, `auggie` and `grok` have no published
 image; build and install them locally.
 
 OpenCode requires a 0.9.0 or newer CLI and manager. Upgrade the manager before
@@ -332,10 +333,45 @@ CLI and managed skill, see [docs/deployments.md](docs/deployments.md)), codex re
 Responses wire API (a custom base URL must serve `/responses`, not only chat
 completions), devin honours only the model name, auggie reads
 `~/.augment/settings.json` (Augment model name and MCP servers), and `agy` uses Google OAuth
-with per-session ACP `session/set_model` (`gemini-4-neon-high` default). Mission Control shows a
+with per-session ACP `session/set_model` (`gemini-4-neon-high` default), and grok reads
+`~/.grok/config.toml` (Grok model ID and MCP servers). Mission Control shows a
 Harness column and the same gateway/Buzz health for every harness, sourced from
 the worker-maintained `gateway_state.json` (connected/reconnecting) with turn
 start and delivery records as activity.
+
+### Grok agents
+
+`grok` agents run xAI's Grok Build CLI (`grok`, pinned in
+`packaging/sources.json` and verified by SHA-256) over native ACP, with a
+Grok subscription or an xAI API key instead of the shared provider. They default
+to `grok-4.5` when no model is specified (any ID the account offers works, for
+example `grok-4.6`). No grok image is published yet: build it on the Linux host
+the same way as other harness images (`HARNESS=grok`, see
+[packaging/README.md](packaging/README.md)), then install it with
+`team-builder upgrade --harness grok --image team-builder-grok:local`.
+
+Choose one sign-in method when you ask COA for the agent:
+
+- **Grok subscription (SuperGrok / X Premium+).** Create the agent without
+  `harness_credential`, then sign in once on the host. The helper prints a
+  device-code URL; open it in any browser and confirm. The login is saved under
+  the agent's persistent `/home/agent/.grok` and the gateway restarts.
+
+  ```sh
+  docker exec -it <project>-agent-<id> team-builder-worker grok-login
+  ```
+
+- **xAI API key.** Store the key (`xai-...`) on the host with
+  `team-builder credential grok-key`, then ask COA for a grok agent with
+  `harness_credential grok-key`. API-key agents always use the key, even if a
+  login is also saved. Switch keys later with
+  `team-builder harness-credential <agent> --credential NEW-NAME`.
+
+Managed instructions go to `~/.grok/rules/team-builder.md` and managed skills to
+`~/.grok/skills`. Claude, Cursor and Codex compatibility scans, auto-update,
+telemetry and interactive questions are turned off. MCP catalog entries,
+release roles and deployment grants are supported; assigned MCP servers expose
+all of their tools because Grok has no per-server allowlist.
 
 ### Set up an auggie agent
 
