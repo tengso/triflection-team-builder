@@ -343,9 +343,9 @@ start and delivery records as activity.
 
 `grok` agents run xAI's Grok Build CLI (`grok`, pinned in
 `packaging/sources.json` and verified by SHA-256) over native ACP, with a
-Grok subscription or an xAI API key instead of the shared provider. They default
-to `grok-4.5` when no model is specified (any ID the account offers works, for
-example `grok-4.6`). The grok image is published from 0.9.7 and pulled on first
+Grok subscription or an xAI API key instead of the shared provider. Without a
+model they use the account's default Grok model, shown as `default`; set any ID the
+account offers (`docker exec <project>-agent-<id> grok models`) to pin one. The grok image is published from 0.9.7 and pulled on first
 use like the other published harnesses; to build it yourself instead, use
 `HARNESS=grok` (see [packaging/README.md](packaging/README.md)) and install it with
 `team-builder upgrade --harness grok --image team-builder-grok:local`.

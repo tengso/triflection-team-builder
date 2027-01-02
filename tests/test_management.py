@@ -335,7 +335,7 @@ def test_grok_agent_subscription_and_api_key(manager, monkeypatch):
     assert "XAI_API_KEY" not in env
     assert "OPENROUTER_API_KEY" not in env and "OPENAI_API_KEY" not in env
     assert env["GROK_DISABLE_AUTOUPDATER"] == "1"
-    assert harness["model"] == "grok-4.5" and harness["api_key_auth"] is False
+    assert harness["model"] == "default" and harness["api_key_auth"] is False
     assert spec["Image"] == "grok-image"
     assert "TEAM_BUILDER_HARNESS=grok" in spec["Env"]
     assert "GROK_DISABLE_AUTOUPDATER=1" in spec["Env"]
@@ -349,6 +349,14 @@ def test_grok_agent_subscription_and_api_key(manager, monkeypatch):
     with pytest.raises(ValueError, match="xAI API key"):
         assign_harness_credential(manager, {"agent": "key", "credential": "not-xai"})
     assert manager.resource("key", "agent")["harness_credential"] == "grok-key-2"
+    # The dashboard shows "default"; saving settings back must not pin a model.
+    from team_builder.agent_config import configure, settings
+
+    value = settings(manager, manager.resource("sub", "agent"))
+    assert value["model"] == "default"
+    value["instructions"] = "Work carefully"
+    configure(manager, "sub", 0, value)
+    assert bundle("sub")[1]["model"] == "default"
     # A subscription agent can move to an API key.
     assign_harness_credential(manager, {"agent": "sub", "credential": "grok-key"})
     env, harness, _ = bundle("sub")

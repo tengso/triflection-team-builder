@@ -263,7 +263,9 @@ def test_grok_api_key_pins_auth_and_no_model_keeps_default(tmp_path):
 
     m = managed(tmp_path, harness="grok")
     config = json.loads((m / "harness.json").read_text())
-    private_write(m / "harness.json", {**config, "model": None, "api_key_auth": True})
+    private_write(
+        m / "harness.json", {**config, "model": "default", "api_key_auth": True}
+    )
     env = environment(tmp_path)
     state = tmp_path / "state"
     private_write(state / "SOUL.md", (m / "SOUL.md").read_bytes())
