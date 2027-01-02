@@ -70,6 +70,18 @@ auggie)
     npm cache clean --force
     auggie --version
     ;;
+grok)
+    curl -fsSL --retry 3 "$(field grok url)" -o /tmp/grok
+    echo "$(field grok sha256)  /tmp/grok" | sha256sum -c -
+    install -m 0755 /tmp/grok /usr/local/bin/grok
+    rm /tmp/grok
+    license=/usr/share/licenses/grok/LICENSE
+    mkdir -p /usr/share/licenses/grok
+    curl -fsSL --retry 3 "$(field grok license_url)" -o "$license"
+    echo "$(field grok license_sha256)  $license" | sha256sum -c -
+    GROK_DISABLE_AUTOUPDATER=1 grok --version | grep -F "$(field grok version)"
+    GROK_DISABLE_AUTOUPDATER=1 grok agent --help >/dev/null
+    ;;
 agy)
     curl -fsSL --retry 3 "$(field agy url)" -o /tmp/agy.tar.gz
     echo "$(field agy sha512)  /tmp/agy.tar.gz" | sha512sum -c -

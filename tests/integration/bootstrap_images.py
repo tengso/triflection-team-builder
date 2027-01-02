@@ -52,7 +52,7 @@ def main():
     run("docker", "run", "--rm", "--entrypoint", "buzz-acp", hermes, "--help")
     harness_images = {
         name: os.environ.get(name.upper() + "_IMAGE")
-        for name in ("pi", "codex", "devin", "opencode", "agy", "auggie")
+        for name in ("pi", "codex", "devin", "opencode", "agy", "auggie", "grok")
     }
     for name, image in harness_images.items():
         if not image:
@@ -91,6 +91,7 @@ def main():
             "opencode": "opencode",
             "agy": "agy",
             "auggie": "auggie",
+            "grok": "grok",
         }[name]
         run("docker", "run", "--rm", "--entrypoint", adapter, image, "--version")
         if name in ("opencode", "agy"):

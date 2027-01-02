@@ -55,6 +55,13 @@ HARNESSES = {
         "state": ".team-builder",
         "acp": ["auggie", "--acp"],
     },
+    "grok": {
+        "python": "/opt/team-builder/.venv/bin/python",
+        "worker": "/opt/team-builder/.venv/bin/team-builder-worker",
+        "home": "/home/agent",
+        "state": ".team-builder",
+        "acp": ["grok", "agent", "--always-approve", "stdio"],
+    },
     "agy": {
         "python": "/opt/team-builder/.venv/bin/python",
         "worker": "/opt/team-builder/.venv/bin/team-builder-worker",
@@ -69,6 +76,7 @@ HARNESSES = {
 
 
 AUGGIE_DEFAULT_MODEL = "claude-opus-5-5"
+GROK_DEFAULT_MODEL = "grok-4.5"
 AGY_DEFAULT_MODEL = "gemini-4-neon-high"
 DEPLOYMENT_SKILL = "team-deployments"
 RUNBOOK_SKILL = "team-release-runbook"
@@ -89,6 +97,8 @@ def model_of(config, agent):
         return agent.get("model") or AUGGIE_DEFAULT_MODEL
     if harness_of(agent) == "agy":
         return agent.get("model") or AGY_DEFAULT_MODEL
+    if harness_of(agent) == "grok":
+        return agent.get("model") or GROK_DEFAULT_MODEL
     return agent.get("model") or config.get("model")
 
 
@@ -185,6 +195,8 @@ def render(config, secrets, agent):
         "owner": config["owner"],
         "mcp_servers": {},
     }
+    if harness == "grok":
+        harness_document["api_key_auth"] = bool(agent.get("harness_credential"))
     env = {
         "TEAM_BUILDER_OWNER": config["owner"],
         "BUZZ_PRIVATE_KEY": agent["secret"],
@@ -195,7 +207,7 @@ def render(config, secrets, agent):
         "BUZZ_ACP_SESSION_POLICY": "channel",
         **(
             {key_env: secrets["provider_key"]}
-            if harness not in ("devin", "agy", "auggie")
+            if harness not in ("devin", "agy", "auggie", "grok")
             else {}
         ),
     }
@@ -206,6 +218,8 @@ def render(config, secrets, agent):
         env["INITIAL_AGENT_MODE"] = "agent-full-access"
     if harness == "auggie":
         env["AUGMENT_DISABLE_AUTO_UPDATE"] = "1"
+    if harness == "grok":
+        env["GROK_DISABLE_AUTOUPDATER"] = "1"
     if harness == "agy":
         env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1"
         env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "1"
@@ -513,14 +527,19 @@ def _write_agent_files(root, config, secrets, agent):
         "revision.json",
         "harness.json",
     ]
-    if harness in ("devin", "auggie"):
+    if harness in ("devin", "auggie") or (
+        harness == "grok" and agent.get("harness_credential")
+    ):
         credential = json.loads(
             (root / "credentials" / (agent["harness_credential"] + ".json")).read_text()
         )
-        if harness == "devin":
-            env["WINDSURF_API_KEY"] = credential["api_key"]
-        else:
-            env["AUGMENT_SESSION_AUTH"] = credential["api_key"]
+        env[
+            {
+                "devin": "WINDSURF_API_KEY",
+                "auggie": "AUGMENT_SESSION_AUTH",
+                "grok": "XAI_API_KEY",
+            }[harness]
+        ] = credential["api_key"]
     if agent["id"] == "coa" or release_agent(agent):
         rules = _coa_rules(config) if agent["id"] == "coa" else _release_rules(config)
         private_write(managed / "rules.toml", rules.encode())
@@ -586,6 +605,8 @@ def start_agent(root, config, secrets, agent, docker):
                     "AGY_CLI_DISABLE_AUTO_UPDATE=1",
                 ]
                 if harness_of(agent) == "agy"
+                else ["GROK_DISABLE_AUTOUPDATER=1"]
+                if harness_of(agent) == "grok"
                 else []
             ),
             "PYTHONDONTWRITEBYTECODE=1",

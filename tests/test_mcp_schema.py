@@ -72,7 +72,16 @@ def test_project_operations_are_visible_and_serialized_in_mcp(monkeypatch):
 
 def test_harness_schema_and_validation():
     schema = json.dumps(CreateAgent.model_json_schema())
-    for harness in ("hermes", "pi", "codex", "devin", "opencode", "agy", "auggie"):
+    for harness in (
+        "hermes",
+        "pi",
+        "codex",
+        "devin",
+        "opencode",
+        "agy",
+        "auggie",
+        "grok",
+    ):
         assert harness in schema
     assert "harness_credential" in schema
     with pytest.raises(ValidationError, match="harness_credential is required"):
@@ -92,6 +101,16 @@ def test_harness_schema_and_validation():
             instructions="i",
             channels=["c"],
             harness="auggie",
+        )
+    for credential in (None, "xai-key"):
+        CreateAgent(
+            action="create_agent",
+            id="a",
+            name="A",
+            instructions="i",
+            channels=["c"],
+            harness="grok",
+            harness_credential=credential,
         )
     for harness in ("hermes", "agy"):
         with pytest.raises(ValidationError, match="not accepted for other harnesses"):

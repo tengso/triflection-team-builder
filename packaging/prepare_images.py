@@ -156,6 +156,7 @@ def prepare_harness(root, sources, output):
             "opencode",
             "agy",
             "auggie",
+            "grok",
         )
     }
     (destination / "harness.json").write_text(json.dumps(pins, indent=2) + "\n")
@@ -187,7 +188,9 @@ def prepare_harness(root, sources, output):
         + ", agy "
         + pins["agy"]["version"]
         + ", auggie "
-        + pins["auggie"]["version"],
+        + pins["auggie"]["version"]
+        + ", grok "
+        + pins["grok"]["version"],
         flush=True,
     )
 

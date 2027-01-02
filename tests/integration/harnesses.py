@@ -44,6 +44,7 @@ def exercise(owner_secret):
     if "auggie" in harnesses and not auggie_credential:
         harnesses.remove("auggie")
         print("TEAM_BUILDER_AUGGIE_CREDENTIAL unset; skipping auggie")
+    grok_credential = os.environ.get("TEAM_BUILDER_GROK_CREDENTIAL")
     expect_failure = os.environ.get("HARNESS_EXPECT_FAILURE") == "1"
 
     execute([{"action": "create_channel", "id": "harness-lab", "name": "Lab"}])
@@ -72,6 +73,9 @@ def exercise(owner_secret):
             op["harness_credential"] = devin_credential
         if harness == "auggie":
             op["harness_credential"] = auggie_credential
+        if harness == "grok" and grok_credential:
+            # Without a key the operator must run grok-login before the turn.
+            op["harness_credential"] = grok_credential
         execute([op])
         agent = m.resource(agent_id, "agent")
         wait_ready(agent)
